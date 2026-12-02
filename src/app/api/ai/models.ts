@@ -17,7 +17,7 @@ export interface AskAIRequest {
   /** Required for entity-scoped queries; omitted/ignored when entityType === 'workspace'. */
   entityId?: string;
   userId: string;
-  userRole: "writer" | "publisher" | "editor" | "admin";
+  userRole: "writer" | "publisher" | "editor" | "admin" | "viewer";
   prompt?: string;
   /** Optional IANA timezone for date-formatting in responses. */
   userTimezone?: string;
@@ -224,8 +224,8 @@ export function validateAIRequest(data: unknown): { valid: boolean; errors?: Val
     errors.push({ field: "userId", message: "userId is required and must be a string" });
   }
 
-  if (!req.userRole || !["writer", "publisher", "editor", "admin"].includes(req.userRole as string)) {
-    errors.push({ field: "userRole", message: "userRole is required and must be writer, publisher, editor, or admin" });
+  if (!req.userRole || !["writer", "publisher", "editor", "admin", "viewer"].includes(req.userRole as string)) {
+    errors.push({ field: "userRole", message: "userRole is required and must be writer, publisher, editor, admin, or viewer" });
   }
 
   if (req.prompt !== undefined) {

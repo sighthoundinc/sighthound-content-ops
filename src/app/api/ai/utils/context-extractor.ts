@@ -19,14 +19,14 @@ export interface ContextInput {
   entityType: "blog" | "social_post" | "idea";
   entityId: string;
   userId: string;
-  userRole: "writer" | "publisher" | "editor" | "admin";
+  userRole: "writer" | "publisher" | "editor" | "admin" | "viewer";
 }
 
 export interface ExtractedContext {
   entityType: "blog" | "social_post" | "idea";
   entityId: string;
   userId: string;
-  userRole: "writer" | "publisher" | "editor" | "admin";
+  userRole: "writer" | "publisher" | "editor" | "admin" | "viewer";
   currentStatus: string;
   userIsOwner: boolean;
   userIsReviewer: boolean;

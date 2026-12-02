@@ -53,7 +53,10 @@ import {
   seedRateLimitBucket,
 } from "@/app/api/ai/utils/rate-limiter";
 import { recordAskAIEvent } from "@/app/api/ai/utils/telemetry";
-import { buildWorkspaceSnapshot } from "@/app/api/ai/utils/multi-entity-context";
+import {
+  buildDeterministicWorkspaceAnswer,
+  buildWorkspaceSnapshot,
+} from "@/app/api/ai/utils/multi-entity-context";
 import {
   getIdeaEntityCacheVersion,
   queryIdeaEntityState,
@@ -273,6 +276,14 @@ async function getEntityState(
   throw new EntityStateError("query_error", `Unknown entity type: ${entityType}`);
 }
 
+/** Intents where the user is asking what to do or what is in the way. */
+const ACTION_INTENTS: ReadonlySet<AskAIIntent> = new Set<AskAIIntent>([
+  "blockers",
+  "requirements",
+  "transition",
+  "next_steps",
+]);
+
 function deriveAssignee(
   facts: FactContext
 ): { name?: string; role?: string } | null {
@@ -416,7 +427,9 @@ export async function POST(
       updatedAt: entityState.updatedAt,
       prompt: normalizedPrompt,
     });
-    const cached = getCachedResponse(cacheKey);
+    // Follow-ups depend on the conversation so far, so they bypass the cache.
+    const history = request.history ?? [];
+    const cached = history.length === 0 ? getCachedResponse(cacheKey) : undefined;
     if (cached) {
       recordAskAIEvent({
         userId: request.userId,
@@ -519,13 +532,16 @@ export async function POST(
       nextSteps: deterministicResult.nextSteps,
       canProceed: deterministicResult.canProceed,
       safeLinks,
+      history,
     });
 
     if (geminiGuidance && !geminiGuidance.validatorFailed) {
       answer = geminiGuidance.answer;
       questionIntent = geminiGuidance.intent;
+      // Only backfill rule-engine steps when the question was about what to do;
+      // otherwise an empty list from the model means "no steps needed".
       nextSteps =
-        geminiGuidance.nextSteps.length > 0
+        geminiGuidance.nextSteps.length > 0 || !ACTION_INTENTS.has(geminiGuidance.intent)
           ? geminiGuidance.nextSteps
           : deterministicResult.nextSteps;
       responseSource = "gemini";
@@ -594,10 +610,18 @@ export async function POST(
       nonWorkflowIntents.has(questionIntent) ||
       (responseSource === "gemini" && questionIntent === "general");
 
+    // A model answer already speaks to the question, so only attach the
+    // rule-engine cards that the question was actually about.
+    const fromModel = responseSource === "gemini";
+    const hideBlockers =
+      suppressWorkflowChrome || (fromModel && !ACTION_INTENTS.has(questionIntent));
+    const hideQuality =
+      suppressWorkflowChrome || (fromModel && questionIntent !== "quality");
+
     const result = {
       ...deterministicResult,
-      blockers: suppressWorkflowChrome ? [] : deterministicResult.blockers,
-      qualityIssues: suppressWorkflowChrome ? [] : deterministicResult.qualityIssues,
+      blockers: hideBlockers ? [] : deterministicResult.blockers,
+      qualityIssues: hideQuality ? [] : deterministicResult.qualityIssues,
       nextSteps: suppressWorkflowChrome ? [] : nextSteps,
       confidence: suppressWorkflowChrome ? 0 : confidence,
       prompt: normalizedPrompt,
@@ -629,7 +653,7 @@ export async function POST(
     // would freeze stale fallback reasons (e.g. a transient 429 from 3 minutes
     // ago would keep reappearing even after Gemini recovered) and prevent the
     // next request from re-attempting Gemini for up to 5 minutes.
-    if (responseSource === "gemini") {
+    if (responseSource === "gemini" && history.length === 0) {
       setCachedResponse(cacheKey, {
         data: apiResponse,
         generatedAt: apiResponse.generatedAt,
@@ -670,18 +694,40 @@ async function handleWorkspaceRequest(
   startedAt: number,
   rateLimitRemaining: number
 ): Promise<NextResponse<AskAIResponse | APIErrorResponse>> {
-  const snapshot = await buildWorkspaceSnapshot(supabase, request.userId);
+  const userTimezone =
+    typeof request.userTimezone === "string" && request.userTimezone.trim().length > 0
+      ? request.userTimezone.trim()
+      : "America/New_York";
+  let snapshot: Awaited<ReturnType<typeof buildWorkspaceSnapshot>>;
+  try {
+    snapshot = await buildWorkspaceSnapshot(supabase, request.userId, userTimezone);
+  } catch (snapshotError) {
+    console.error(
+      "[AI Assistant Workspace Error]",
+      snapshotError instanceof Error ? snapshotError.message : snapshotError
+    );
+    return NextResponse.json(
+      createErrorResponse(
+        "INTERNAL_ERROR",
+        "Couldn't load the team's open work. Please try again."
+      ),
+      { status: 500 }
+    );
+  }
   const normalizedPrompt = normalizePrompt(
     request.prompt || "What should I focus on today?"
   );
 
   const workspaceFacts = {
     kind: "workspace" as const,
-    userId: snapshot.userId,
-    blogsCount: snapshot.blogsCount,
-    socialCount: snapshot.socialCount,
-    overdueCount: snapshot.overdueCount,
-    items: snapshot.items,
+    teamOpenBlogs: snapshot.blogsCount,
+    teamOpenSocialPosts: snapshot.socialCount,
+    teamOverdue: snapshot.overdueCount,
+    myOpenItems: snapshot.mineCount,
+    awaitingMeCount: snapshot.awaitingMeCount,
+    truncated: snapshot.truncated,
+    // Titles, stages and names only: record ids stay out of the prompt.
+    items: snapshot.items.map((item) => ({ ...item, id: undefined })),
   };
 
   // Fake context for workspace — reuses types but with workspace semantics.
@@ -700,7 +746,7 @@ async function handleWorkspaceRequest(
     // Pass workspace facts through the facts slot so Gemini treats it as grounded data.
     // We cast because FactContext is a discriminated union on entity kind.
     workspaceFacts as unknown as FactContext,
-    typeof request.userTimezone === "string" ? request.userTimezone : "America/New_York"
+    userTimezone
   );
 
   const safeLinks = buildSafeLinks("workspace", null, null);
@@ -713,7 +759,10 @@ async function handleWorkspaceRequest(
     nextSteps: [],
     canProceed: true,
     safeLinks,
-    preferComplexModel: snapshot.items.length > 10,
+    history: request.history ?? [],
+    // The team list is always longer than 10 now; keep the heavier model for
+    // lists too long to send whole.
+    preferComplexModel: snapshot.truncated,
   });
 
   const deterministicFallbackAnswer = buildDeterministicWorkspaceAnswer(snapshot);
@@ -744,6 +793,13 @@ async function handleWorkspaceRequest(
       answer,
       responseSource,
       aiModel: gemini?.model,
+      fallbackReason:
+        responseSource === "deterministic"
+          ? (() => {
+              const code = getLastGeminiFailure();
+              return code ? describeGeminiFailure(code) : undefined;
+            })()
+          : undefined,
       links: gemini?.links?.length ? gemini.links : safeLinks,
       assignee: null,
       rateLimit: { remaining: rateLimitRemaining },
@@ -765,29 +821,6 @@ async function handleWorkspaceRequest(
   });
 
   return NextResponse.json(apiResponse, { status: 200 });
-}
-
-function buildDeterministicWorkspaceAnswer(snapshot: {
-  blogsCount: number;
-  socialCount: number;
-  overdueCount: number;
-  items: Array<{ awaitingMe: boolean; title: string }>;
-}): string {
-  const awaiting = snapshot.items.filter((i) => i.awaitingMe).length;
-  const parts = [
-    `You have ${snapshot.blogsCount} blog${snapshot.blogsCount === 1 ? "" : "s"} and ${snapshot.socialCount} social post${snapshot.socialCount === 1 ? "" : "s"} in flight.`,
-  ];
-  if (awaiting > 0) {
-    parts.push(
-      `${awaiting} item${awaiting === 1 ? " is" : "s are"} waiting on you.`
-    );
-  }
-  if (snapshot.overdueCount > 0) {
-    parts.push(
-      `${snapshot.overdueCount} ${snapshot.overdueCount === 1 ? "is" : "are"} past scheduled publish.`
-    );
-  }
-  return parts.join(" ");
 }
 
 export async function GET(): Promise<NextResponse<Record<string, unknown>>> {

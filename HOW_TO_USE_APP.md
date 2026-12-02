@@ -209,7 +209,7 @@ Shared detail-page usability helpers:
 - Keyboard shortcuts for detail pages (jump to next required field, run primary action) are documented only in the shared shortcuts modal (profile menu → `Shortcuts`). Main pages no longer print key combos inline.
 
 ## Ask AI (guidance-only)
-Ask AI lives on blog, social post, and idea detail pages. It never edits records or runs transitions.
+Ask AI lives on blog, social post, and idea detail pages, and on Dashboard, Tasks and Calendar. It never edits records or runs transitions.
 
 ### What you can ask
 - **Workflow questions** (what to do next, why you're stuck):
@@ -221,11 +221,17 @@ Ask AI lives on blog, social post, and idea detail pages. It never edits records
   - `Who is the writer?` / `Who created this post?` / `Who submitted this idea?`
   - `When was this published?` / `When was this scheduled?`
   - `How long did it take from draft to publish?`
+- **Team questions** (on Dashboard, Tasks and Calendar), answered from every open blog and social post, not only your own:
+  - `What’s waiting on me right now?`
+  - `What is late across the team?`
+  - `What is Ali working on?`
 - If a fact isn’t on record (or RLS hides it from you), Ask AI says so instead of inventing an answer.
+- If the AI model is unavailable, the panel says so and shows a basic rule-based view of the record instead; that view may not answer your exact question.
 
 ### In-panel controls
 - **Quick prompts** are context-aware (different suggestions for blogs, social posts, and ideas).
-- **Ask another question** (below any answer) returns the panel to quick prompts without closing it.
+- **Follow-up questions**: after an answer, type another question in the box at the bottom. Ask AI keeps the conversation in view and understands what "it" or "that" refers to.
+- **Start over** (below the latest answer) clears the conversation and returns the panel to quick prompts without closing it.
 - **Retry** (on errors) replays your last question.
 - The panel clears automatically when you navigate to a different record.
 

@@ -209,6 +209,7 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
   - `entityType`, `entityId`, `userId`, `userRole`
   - optional `prompt` (natural-language question, max 500 chars)
   - optional `userTimezone` (IANA string, max 64 chars; default `America/New_York`)
+  - optional `history` (max 4 earlier `{ prompt, answer }` turns; context for follow-ups only, never a source of facts; such requests skip the response cache)
 - Deterministic context extraction + blocker detection remain authoritative.
 - Prompt interpretation path:
   - Gemini interpretation is attempted first when configured/available (default model `gemini-2.5-flash`).
@@ -226,6 +227,7 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
   - `people` answers writer / publisher / creator / reviewer / assignee.
   - `timeline` answers creation, schedule, and publish dates plus draft-to-publish duration for blogs.
 - Blog timeline answers prefer `actualPublishedAt` over `displayPublishedDate`; when the two differ, the displayed date is disclosed as “shown as …”.
+- Workspace requests (`entityType = "workspace"`, on Dashboard / Tasks / Calendar) read the whole team's open blogs and social posts under the caller's RLS, capped at 40 items sorted caller-first. Each item exposes a friendly stage, who it is waiting on (by name), overdue flag, days since last update, and whether it is the caller's. The deterministic fallback is a one-line count summary.
 - Ideas never report workflow blockers (including the terminal-stage blocker); ideas are intake-only.
 - When `questionIntent` is factual, `blockers`, `qualityIssues`, `nextSteps` are empty and `confidence` is `0`.
 - Response includes deterministic workflow data plus prompt-specific metadata:
@@ -235,8 +237,9 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
   - optional `aiModel` when Gemini is used
 - Provider/UI contract:
   - The Ask AI provider uses an AbortController to dedupe in-flight requests; navigation/new requests cancel prior ones.
-  - Panel state clears on route change; `clearResponse()` preserves `lastPrompt` so the Retry button can replay it.
-  - UI heading switches between `Current State` (workflow) and `Answer` (factual); confidence meter is hidden for factual and for Gemini-authored responses that didn’t self-report confidence.
+  - The panel shows the conversation as a thread and keeps the input available for follow-ups. Thread and state clear on route change, on close and on “Start over”; `clearResponse()` preserves `lastPrompt` so the Retry button can replay it.
+  - Gemini-authored answers render as a plain message (up to 900 characters, `- ` list lines allowed); the `Current State` heading and an "AI model isn’t available" notice appear only on deterministic fallback answers. The confidence meter is no longer shown.
+  - Rule-engine blocker cards accompany a Gemini answer only for `blockers` / `requirements` / `transition` / `next_steps` intents; quality cards only for `quality`.
 
 ## 8) Date and timezone contract
 - User-facing timestamps are rendered by user timezone preference.

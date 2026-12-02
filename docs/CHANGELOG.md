@@ -4,6 +4,14 @@ Tracks changes to authoritative documentation under `docs/` and repo-root docs. 
 
 Newest entries first.
 
+## 2026-12-02
+
+### Changed — `AGENTS.md`, `SPECIFICATION.md`, `HOW_TO_USE_APP.md`
+
+- Ask AI contract: colleague-style voice (answers up to 900 characters, list lines, temperature 0.4, `today` in the snapshot); HTTP 402 reported as depleted credits; Gemini answers render as a plain message and deterministic fallback answers carry an "AI model isn’t available" notice.
+- Ask AI conversation: optional `history` request field (max 4 turns), thread view with follow-up input, "Start over" replaces "Ask another question"; follow-ups skip the response cache.
+- Ask AI workspace scope is now team-wide (was the caller's own items, cap 25): 40-item cap, named `waitingOn`, date-only overdue, no raw status keys or user ids in the snapshot.
+
 ## 2026-11-25
 
 ### Changed — `SPECIFICATION.md`, `OPERATIONS.md`

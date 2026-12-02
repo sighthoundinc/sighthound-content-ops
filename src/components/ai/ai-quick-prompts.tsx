@@ -33,10 +33,11 @@ const IDEA_FACTUAL_PROMPTS = [
 const WORKSPACE_PROMPTS = [
   'What should I focus on today?',
   'What’s waiting on me right now?',
-  'Which items are overdue?',
+  'What is late across the team?',
+  'Who has the most on their plate?',
 ];
 
-export function AIQuickPrompts() {
+export function AIQuickPrompts({ inputOnly = false }: { inputOnly?: boolean }) {
   const { askAI, isLoading, entityType } = useAIAssistant();
   const [customPrompt, setCustomPrompt] = useState('');
 
@@ -86,7 +87,7 @@ export function AIQuickPrompts() {
 
   return (
     <div className="border-t border-[color:var(--sh-gray-200)] bg-[color:var(--sh-gray)]/30 px-5 py-4 space-y-4">
-      {workflowPrompts.length > 0 && (
+      {!inputOnly && workflowPrompts.length > 0 && (
         <PromptGroup
           label="Workflow"
           prompts={workflowPrompts}
@@ -95,7 +96,7 @@ export function AIQuickPrompts() {
         />
       )}
 
-      {factualPrompts.length > 0 && (
+      {!inputOnly && factualPrompts.length > 0 && (
         <PromptGroup
           label={factualLabel}
           prompts={factualPrompts}
@@ -110,7 +111,7 @@ export function AIQuickPrompts() {
           type="text"
           value={customPrompt}
           onChange={(e) => setCustomPrompt(e.target.value)}
-          placeholder="Ask anything about this…"
+          placeholder={inputOnly ? 'Ask a follow-up…' : 'Ask anything about this…'}
           disabled={isLoading}
           className="focus-field flex-1 rounded-md border border-[color:var(--sh-gray-200)] bg-white px-3 py-2 text-sm text-ink placeholder:text-navy-500/60 hover:border-[color:var(--sh-gray-400)] focus:border-brand focus:outline-none focus:shadow-brand-focus disabled:opacity-60"
         />

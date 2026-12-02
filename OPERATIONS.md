@@ -117,7 +117,8 @@ npm run check:full
 - Middleware auth gate validates Supabase session identity on protected routes (not just cookie presence) before allowing page access.
 
 ### Ask AI guidance endpoint (`POST /api/ai/assistant`)
-- Request contract includes optional `prompt` (max 500 chars) and optional `userTimezone` (IANA string).
+- Request contract includes optional `prompt` (max 500 chars), optional `userTimezone` (IANA string) and optional `history` (max 4 earlier turns).
+- If answers show “The AI model isn’t available right now (the AI billing balance is depleted …)”, top up the Gemini project in Google AI Studio; no deploy is needed.
 - Endpoint remains read-only and advisory: no workflow transitions, no record mutations.
 - Response contract includes `questionIntent`, `answer`, `responseSource`, optional `aiModel`, plus blocker/next-step/quality payloads.
 - Deterministic blocker detection and stage-gate logic remain authoritative even when Gemini is used for prompt interpretation.

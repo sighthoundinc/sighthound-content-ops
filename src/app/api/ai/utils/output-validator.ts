@@ -37,7 +37,7 @@ export interface ValidatableGeminiOutput {
   nextSteps?: string[];
 }
 
-const MAX_ANSWER_CHARS = 600;
+const MAX_ANSWER_CHARS = 900;
 const MAX_NEXT_STEP_CHARS = 240;
 const MAX_NEXT_STEPS = 5;
 

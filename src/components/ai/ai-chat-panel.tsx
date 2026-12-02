@@ -1,7 +1,7 @@
 'use client';
 
 import { DialogFocusScope } from "@/components/dialog-focus-scope";
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAIAssistant } from '@/providers/ai-assistant-provider';
 import { AIMessage } from './ai-message';
 import { AIQuickPrompts } from './ai-quick-prompts';
@@ -18,7 +18,7 @@ export function AIChatPanel() {
   const {
     isOpen,
     closePanel,
-    response,
+    turns,
     isLoading,
     error,
     retryLast,
@@ -27,6 +27,12 @@ export function AIChatPanel() {
   } = useAIAssistant();
 
   const [hintIndex, setHintIndex] = useState(0);
+  const threadEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep the newest question / answer in view as the conversation grows.
+  useEffect(() => {
+    threadEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [turns.length, isLoading, error]);
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -98,34 +104,46 @@ export function AIChatPanel() {
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto px-5 py-5 ai-panel-scroll">
-          {isLoading ? (
-            <LoadingState hint={LOADING_HINTS[hintIndex]} />
-          ) : error ? (
-            <ErrorState
-              message={error}
-              canRetry={!!lastPrompt}
-              onRetry={() => retryLast()}
-              onClose={closePanel}
-            />
-          ) : response ? (
-            <div className="flex flex-col gap-5 animate-in fade-in-50 slide-in-from-bottom-1 duration-[var(--motion-duration-base)] ease-[var(--motion-easing-out)] motion-reduce:animate-none">
-              <AIMessage response={response} />
-              <button
-                onClick={clearResponse}
-                className="pressable inline-flex items-center gap-1.5 self-start rounded-md px-2 py-1 text-xs font-medium text-navy-500 hover:bg-blurple-50 hover:text-ink focus-visible:outline-none focus-visible:shadow-brand-focus"
-                aria-label="Ask another question"
-              >
-                <ChevronLeftIcon size={12} boxClassName="h-3.5 w-3.5" />
-                Ask another question
-              </button>
-            </div>
-          ) : (
+          {turns.length === 0 && !isLoading && !error ? (
             <EmptyState />
+          ) : (
+            <div className="flex min-h-full flex-col gap-5">
+              {turns.map((turn, index) => (
+                <div
+                  key={index}
+                  className="flex flex-col gap-3 animate-in fade-in-50 slide-in-from-bottom-1 duration-[var(--motion-duration-base)] ease-[var(--motion-easing-out)] motion-reduce:animate-none"
+                >
+                  <QuestionBubble text={turn.prompt} />
+                  <AIMessage response={turn.response} />
+                </div>
+              ))}
+              {(isLoading || error) && lastPrompt && <QuestionBubble text={lastPrompt} />}
+              {isLoading ? (
+                <LoadingState hint={LOADING_HINTS[hintIndex]} />
+              ) : error ? (
+                <ErrorState
+                  message={error}
+                  canRetry={!!lastPrompt}
+                  onRetry={() => retryLast()}
+                  onClose={closePanel}
+                />
+              ) : (
+                <button
+                  onClick={clearResponse}
+                  className="pressable inline-flex items-center gap-1.5 self-start rounded-md px-2 py-1 text-xs font-medium text-navy-500 hover:bg-blurple-50 hover:text-ink focus-visible:outline-none focus-visible:shadow-brand-focus"
+                  aria-label="Start a new conversation"
+                >
+                  <ChevronLeftIcon size={12} boxClassName="h-3.5 w-3.5" />
+                  Start over
+                </button>
+              )}
+              <div ref={threadEndRef} />
+            </div>
           )}
         </div>
 
-        {/* Quick Prompts */}
-        {!response && !isLoading && !error && <AIQuickPrompts />}
+        {/* Suggestions before the first question; the input stays for follow-ups. */}
+        {!error && <AIQuickPrompts inputOnly={turns.length > 0 || isLoading} />}
       </aside>
 
       <style jsx global>{`
@@ -151,9 +169,17 @@ export function AIChatPanel() {
   );
 }
 
+function QuestionBubble({ text }: { text: string }) {
+  return (
+    <p className="max-w-[85%] self-end rounded-lg bg-blurple-50 px-3 py-2 text-sm leading-6 text-ink">
+      {text}
+    </p>
+  );
+}
+
 function LoadingState({ hint }: { hint: string }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 py-6 text-center">
       <div className="relative flex h-12 w-12 items-center justify-center">
         <span className="absolute inset-0 rounded-full bg-ink/5 animate-ping motion-reduce:hidden" />
         <span className="relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-ink text-blurple-100 shadow-brand-xs">

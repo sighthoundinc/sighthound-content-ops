@@ -21,7 +21,16 @@ export interface AskAIRequest {
   prompt?: string;
   /** Optional IANA timezone for date-formatting in responses. */
   userTimezone?: string;
+  /** Earlier turns of this panel conversation, oldest first, so follow-ups make sense. */
+  history?: AskAIHistoryTurn[];
 }
+
+export interface AskAIHistoryTurn {
+  prompt: string;
+  answer: string;
+}
+
+export const ASK_AI_MAX_HISTORY_TURNS = 4;
 
 /**
  * API Response Model
@@ -248,6 +257,31 @@ export function validateAIRequest(data: unknown): { valid: boolean; errors?: Val
       errors.push({
         field: "userTimezone",
         message: "userTimezone must be 64 characters or fewer",
+      });
+    }
+  }
+
+  if (req.history !== undefined) {
+    const turns = req.history;
+    const wellFormed =
+      Array.isArray(turns) &&
+      turns.length <= ASK_AI_MAX_HISTORY_TURNS &&
+      turns.every((turn) => {
+        if (!turn || typeof turn !== "object") return false;
+        const { prompt, answer } = turn as Record<string, unknown>;
+        return (
+          typeof prompt === "string" &&
+          prompt.trim().length > 0 &&
+          prompt.length <= 500 &&
+          typeof answer === "string" &&
+          answer.trim().length > 0 &&
+          answer.length <= 1200
+        );
+      });
+    if (!wellFormed) {
+      errors.push({
+        field: "history",
+        message: `history must be at most ${ASK_AI_MAX_HISTORY_TURNS} turns of { prompt (max 500 chars), answer (max 1200 chars) }`,
       });
     }
   }

@@ -19,7 +19,7 @@ const GeminiLinkSchema = z.object({
 
 const GeminiAssistantSchema = z.object({
   intent: z.enum(ASK_AI_INTENTS),
-  answer: z.string().min(1).max(600),
+  answer: z.string().min(1).max(900),
   nextSteps: z.array(z.string().min(1).max(240)).max(5).optional(),
   confidence: z.number().min(0).max(100).optional(),
   links: z.array(GeminiLinkSchema).max(4).optional(),
@@ -36,6 +36,8 @@ export interface GeminiGuidanceInput {
   safeLinks?: AskAISafeLink[];
   /** Optional flag — workspace queries use a heavier model by default. */
   preferComplexModel?: boolean;
+  /** Earlier turns of the panel conversation, oldest first. */
+  history?: Array<{ prompt: string; answer: string }>;
 }
 
 export interface GeminiGuidanceOutput {
@@ -138,13 +140,16 @@ const USER_MANUAL_SECTION = [
 ].join("\n");
 
 const GEMINI_SYSTEM_INSTRUCTIONS = [
-  "You are Sighthound Content Relay's read-only, advisory assistant for a specific record (blog, social post, or idea).",
+  "You are Sighthound Content Relay's read-only, advisory assistant. On a record page you answer about that one record (blog, social post, or idea); on workspace pages you answer about the list of open work in the snapshot.",
   "The 'facts' object in the snapshot is a comprehensive mirror of what the user sees on the page: metadata, assignees, dates, links, recent comments, recent activity history, and linked social posts (for blogs). Treat it as your source of truth.",
   "You may summarise comments, describe the activity/change history, list linked social posts, recall URLs, and explain ownership — all strictly from the supplied facts.",
   "You NEVER generate captions, titles, blog copy, tweets, headlines, or any creative content. Summaries of existing user content are OK; new creative content is not.",
   "You NEVER suggest bypassing workflow rules, permissions, or required-field gates.",
   "If a specific fact isn't present in the snapshot, say you don't have that on record — don't invent names, dates, URLs, titles, or quotes.",
-  'Write in a warm, natural, second-person tone ("you"). 1 to 4 short sentences. No markdown.',
+  'Write the way a helpful colleague on the marketing team would talk: plain, direct, second person ("you"), contractions are fine.',
+  "Answer the question that was actually asked in your first sentence, then add only what helps. Be specific: name the people, titles, dates and comments from the facts instead of speaking in general terms.",
+  'Usually 2 to 5 sentences. When you list several items, put each on its own line starting with "- ". No other markdown.',
+  "Don't restate the question, don't open with filler such as 'Sure' or 'Great question', and don't close by offering more help. If nothing is wrong, or you don't have the data, say so plainly in one sentence.",
   "If the user asks what powers you, what model you use, or a similar meta-question about the assistant itself, answer truthfully: you are a read-only advisory assistant in Sighthound Content Relay, powered by Google Gemini. Never deny the underlying model. Set intent to 'meta' for these questions and keep nextSteps empty.",
   "If the user asks a definitional / concept question about a stage or status (e.g. 'what does in review mean?', 'explain needs revision', 'what's the difference between ready and published?'), set intent to 'definition' and answer ONLY from the status description table and APP KNOWLEDGE below. Do NOT describe the current record's state. Keep nextSteps empty.",
   "If the user asks a how-the-app-works question (e.g. 'how do I publish?', 'what fields are required before review?', 'how does the dashboard work?', 'where do I see my tasks?'), set intent to 'definition' or 'general' and answer from the APP KNOWLEDGE section. Still ignore the current record's state for these questions.",
@@ -152,7 +157,7 @@ const GEMINI_SYSTEM_INSTRUCTIONS = [
   USER_MANUAL_SECTION,
   "Never expose raw enum keys or internal column names (e.g. 'ready_to_publish', 'canva_url', 'publisher_id'). Use friendly names.",
   `Use only these canonical status labels when naming a stage: ${buildCanonicalStatusAllowListText()}.`,
-  "Keep the answer under 600 characters. Keep each next step under 220 characters.",
+  "Keep the answer under 900 characters. Keep each next step under 220 characters.",
   "When referencing a resource, include it in the 'links' array by its supplied 'key'. Never invent URLs.",
   "When summarising comments, attribute by author name when available and keep it concise; when summarising activity, describe events in plain language (e.g. 'Assigned to Ali' not 'assigned_to_user_id changed').",
   "For purely factual lookup / identity / people / timeline questions, 'nextSteps' may be empty.",
@@ -207,13 +212,23 @@ async function callGeminiForModel(
       parts: [{ text: GEMINI_SYSTEM_INSTRUCTIONS }],
     },
     contents: [
+      // Earlier turns give follow-ups ("and who approved it?") something to
+      // refer to. Facts always come from the fresh snapshot in the last turn.
+      ...(input.history ?? []).flatMap((turn) => [
+        { role: "user", parts: [{ text: turn.prompt }] },
+        {
+          role: "model",
+          parts: [{ text: JSON.stringify({ intent: "general", answer: turn.answer }) }],
+        },
+      ]),
       {
         role: "user",
         parts: [{ text: buildGeminiPrompt(input) }],
       },
     ],
     generationConfig: {
-      temperature: 0.1,
+      // Low enough to stay on the facts, high enough that phrasing isn't identical every time.
+      temperature: 0.4,
       // 1024 tokens is plenty for our schema (intent + answer + up to 5 next steps + up to 4 links)
       // while leaving headroom above the previous 500-token cap that was truncating responses.
       maxOutputTokens: 1024,
@@ -269,9 +284,11 @@ async function callGeminiForModel(
         // balance. The body text is the only reliable signal. Credits-depleted
         // is non-recoverable within a request, so we bail immediately to avoid
         // burning the retry budget on a guaranteed failure.
-        if (response.status === 429) {
+        // Depleted prepaid credits also arrive as a plain 402.
+        if (response.status === 429 || response.status === 402) {
           const bodyLower = errorBody.toLowerCase();
           const looksLikeBillingIssue =
+            response.status === 402 ||
             bodyLower.includes("prepayment credits") ||
             bodyLower.includes("credits are depleted") ||
             bodyLower.includes("billing account") ||
@@ -423,8 +440,13 @@ function delay(ms: number): Promise<void> {
 }
 
 function buildGeminiPrompt(input: GeminiGuidanceInput): string {
+  const timeZone = input.context.userTimezone || "America/New_York";
+  const isWorkspace =
+    (input.context.facts as { kind?: string } | null | undefined)?.kind === "workspace";
   const workflowSnapshot = {
     prompt: input.prompt,
+    // Without today's date the model can't judge "overdue" or "this week".
+    today: todayInTimezone(timeZone),
     entityType: input.context.entityType,
     status: input.context.currentStatus,
     userRole: input.context.userRole,
@@ -454,15 +476,36 @@ function buildGeminiPrompt(input: GeminiGuidanceInput): string {
 
   return [
     "Interpret the user's question and respond conversationally from the snapshot below.",
+    ...(input.history?.length
+      ? [
+          "This is a follow-up in an ongoing conversation: use the earlier turns only to work out what the user is referring to. Take every fact from the snapshot below, which is newer than your earlier answers, and don't repeat what you already said.",
+        ]
+      : []),
     "If they ask for a link or URL, include the matching entry in 'links' (by its 'key') AND mention the resource in the answer by name. Never paste invented URLs.",
     "If they ask a factual question (title, author, publisher, dates, durations), answer from 'facts' only. If missing, say you don't have it on record.",
     "If they ask what a stage/status MEANS or for an EXPLANATION of workflow concepts (e.g. 'what does in review mean?', 'explain needs revision', 'what's the difference between ready and published?'), set intent='definition' and answer ONLY from the status description table in the system instructions. Ignore the current record's status, blockers, ownership, and next steps — those are NOT what the user is asking about. Keep nextSteps empty.",
     "For workflow questions about THIS record (blockers, next steps, transitions, ownership, quality, current status), use the deterministic fields plus 'facts' for friendly names.",
+    "Only fill 'nextSteps' when the user asked what to do next or what is blocking them. Otherwise leave it empty; never repeat the answer as steps.",
+    ...(isWorkspace
+      ? [
+          "This is a WORKSPACE question. Ignore 'status', 'blockers' and 'deterministicNextSteps'. 'facts.items' is the whole team's open blogs and social posts: 'mine' marks items the user is on, 'awaitingMe' means the next action is the user's, 'waitingOn' names whoever has to act next (null = nobody named), 'stage' is the friendly stage, 'overdue' means the scheduled date has passed, 'daysSinceUpdate' shows how long it has sat untouched. The counts in 'facts' cover the full team even when 'truncated' is true and 'items' holds only the most urgent ones.",
+          "Questions with 'I', 'me' or 'my' are about the user's own items; questions about the team, a named person, or what is blocked/late in general use the whole list. Answer by naming the specific items by title and who each is waiting on, most urgent first, at most six items. 'Blocked' or 'stuck' here means overdue or untouched for many days; say which. If nothing in the list answers the question, say so plainly; never pad with generic advice.",
+        ]
+      : []),
     "Choose the best intent from: blockers | next_steps | requirements | ownership | transition | quality | status | identity | people | timeline | lookup | meta | definition | general.",
     "Return JSON with exactly this shape:",
     '{"intent":"<intent>","answer":"string","nextSteps":["string"],"links":[{"key":"string","label":"string","kind":"internal|external"}],"confidence":0-100}',
     `Snapshot: ${JSON.stringify(workflowSnapshot)}`,
   ].join("\n");
+}
+
+export function todayInTimezone(timeZone: string): string {
+  try {
+    // en-CA renders as YYYY-MM-DD.
+    return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
 }
 
 function parseJsonFromGemini(rawText: string): unknown | null {

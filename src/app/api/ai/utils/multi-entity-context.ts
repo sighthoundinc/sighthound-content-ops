@@ -1,40 +1,67 @@
 /**
  * Multi-entity workspace context.
  *
- * When the user asks workspace-wide questions ("what's blocking me this
- * week?"), we aggregate a compact, read-only snapshot of their owned and
- * assigned items across blogs and social posts. RLS is enforced by using
- * the caller's authenticated Supabase client.
+ * When the user asks workspace-wide questions ("what's blocked this week?",
+ * "who is waiting on me?"), we aggregate a compact, read-only snapshot of the
+ * team's open blogs and social posts, with the caller's own items marked.
+ * RLS is enforced by using the caller's authenticated Supabase client, so the
+ * snapshot only ever contains rows that user may already read in the app.
  *
- * The snapshot is intentionally small (capped) so Gemini doesn't receive
- * bloated prompts.
+ * Items carry friendly labels and names only (no raw status keys or user ids)
+ * and the list is capped so Gemini doesn't receive bloated prompts.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ACTIVE_SOCIAL_STATUSES } from "@/lib/task-logic";
+import {
+  getPublisherTaskActionState,
+  getWriterTaskActionState,
+} from "@/lib/task-action-state";
+import { getStatusActorId } from "@/lib/social-post-workflow";
+import type {
+  PublisherStageStatus,
+  SocialPostStatus,
+  WriterStageStatus,
+} from "@/lib/types";
+import { CANONICAL_STATUS_LABELS } from "./canonical-labels";
+import { todayInTimezone } from "./gemini-client";
 
 export interface WorkspaceItem {
   kind: "blog" | "social_post";
   id: string;
   title: string;
   site?: string | null;
-  status: string;
+  /** Friendly stage label, e.g. "Writing: Needs Revision" or "In Review". */
+  stage: string;
+  /** Who has to act next. Null when nobody is assigned or it sits in review with no named reviewer. */
+  waitingOn: string | null;
   scheduledDate?: string | null;
-  updatedAt?: string | null;
-  ownedByMe: boolean;
+  overdue: boolean;
+  daysSinceUpdate: number | null;
+  /** The caller is writer / publisher / creator / worker / reviewer on it. */
+  mine: boolean;
+  /** The next action is the caller's. */
   awaitingMe: boolean;
 }
 
 export interface WorkspaceSnapshot {
   userId: string;
+  /** Totals across the team, counted before the item cap. */
   blogsCount: number;
   socialCount: number;
   overdueCount: number;
+  mineCount: number;
+  awaitingMeCount: number;
+  /** True when the team has more open items than `items` holds. */
+  truncated: boolean;
   items: WorkspaceItem[];
 }
 
-const MAX_ITEMS = 25;
+export const WORKSPACE_MAX_ITEMS = 40;
+// shortcut: one page of each table, raise (or page) if the team keeps more open work than this.
+const FETCH_LIMIT = 200;
 
-type BlogRow = {
+export type WorkspaceBlogRow = {
   id: string;
   title: string | null;
   site: string | null;
@@ -46,108 +73,200 @@ type BlogRow = {
   updated_at: string | null;
 };
 
-type SocialRow = {
+export type WorkspaceSocialRow = {
   id: string;
   title: string | null;
   status: string | null;
   scheduled_date: string | null;
   updated_at: string | null;
   created_by: string | null;
-  assigned_to_user_id: string | null;
   worker_user_id: string | null;
+  reviewer_user_id: string | null;
 };
 
-function asDate(value: string | null | undefined): number {
-  if (!value) return Number.POSITIVE_INFINITY;
-  const t = new Date(value).getTime();
-  return Number.isNaN(t) ? Number.POSITIVE_INFINITY : t;
+function label(status: string): string {
+  return CANONICAL_STATUS_LABELS[status] ?? status.replace(/_/g, " ");
 }
 
-export async function buildWorkspaceSnapshot(
-  supabase: SupabaseClient,
-  userId: string
-): Promise<WorkspaceSnapshot> {
-  // Blogs owned/assigned to the user.
-  const { data: blogData } = await supabase
-    .from("blogs")
-    .select(
-      "id, title, site, writer_status, publisher_status, writer_id, publisher_id, scheduled_publish_date, updated_at"
-    )
-    .or(`writer_id.eq.${userId},publisher_id.eq.${userId}`)
-    .neq("publisher_status", "completed")
-    .limit(40);
+function daysBetween(fromIso: string | null, now: Date): number | null {
+  if (!fromIso) return null;
+  const t = new Date(fromIso).getTime();
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((now.getTime() - t) / 86_400_000));
+}
 
-  // Social posts owned by the user.
-  const { data: socialData } = await supabase
-    .from("social_posts")
-    .select(
-      "id, title, status, scheduled_date, updated_at, created_by, assigned_to_user_id, worker_user_id"
-    )
-    .or(
-      `assigned_to_user_id.eq.${userId},worker_user_id.eq.${userId},created_by.eq.${userId}`
-    )
-    .neq("status", "published")
-    .limit(40);
+/** Date-only comparison: something scheduled today is not overdue yet. */
+function isOverdue(scheduled: string | null, today: string): boolean {
+  return !!scheduled && scheduled.slice(0, 10) < today;
+}
 
-  const blogRows = (blogData ?? []) as BlogRow[];
-  const socialRows = (socialData ?? []) as SocialRow[];
+/**
+ * Pure assembly of the snapshot from already-fetched rows.
+ * `today` is YYYY-MM-DD in the user's timezone.
+ */
+export function summariseWorkspace(input: {
+  userId: string;
+  blogs: WorkspaceBlogRow[];
+  social: WorkspaceSocialRow[];
+  names: Map<string, string>;
+  today: string;
+  now?: Date;
+}): WorkspaceSnapshot {
+  const { userId, names, today } = input;
+  const now = input.now ?? new Date();
+  const nameOf = (id: string | null) => (id ? names.get(id) ?? null : null);
 
-  const today = Date.now();
-
-  const blogItems: WorkspaceItem[] = blogRows.map((row) => {
-    const awaitingWriter =
-      row.writer_id === userId && row.writer_status !== "completed";
-    const awaitingPublisher =
-      row.publisher_id === userId && row.publisher_status !== "completed";
+  const blogItems: WorkspaceItem[] = input.blogs.map((row) => {
+    const writerStatus = (row.writer_status ?? "not_started") as WriterStageStatus;
+    const publisherStatus = (row.publisher_status ?? "not_started") as PublisherStageStatus;
+    const inWriting = writerStatus !== "completed";
+    // Same rules the Tasks page uses to decide whose move it is.
+    const actorId = inWriting
+      ? getWriterTaskActionState(writerStatus) === "action_required"
+        ? row.writer_id
+        : null
+      : getPublisherTaskActionState(writerStatus, publisherStatus) === "action_required"
+        ? row.publisher_id
+        : null;
     return {
       kind: "blog",
       id: row.id,
       title: row.title ?? "Untitled blog",
       site: row.site,
-      status: row.publisher_status && row.publisher_status !== "not_started"
-        ? `publisher:${row.publisher_status}`
-        : `writer:${row.writer_status ?? "not_started"}`,
+      stage: inWriting
+        ? `Writing: ${label(writerStatus)}`
+        : `Publishing: ${label(publisherStatus)}`,
+      waitingOn: nameOf(actorId),
       scheduledDate: row.scheduled_publish_date,
-      updatedAt: row.updated_at,
-      ownedByMe: row.writer_id === userId || row.publisher_id === userId,
-      awaitingMe: awaitingWriter || awaitingPublisher,
+      overdue: isOverdue(row.scheduled_publish_date, today),
+      daysSinceUpdate: daysBetween(row.updated_at, now),
+      mine: row.writer_id === userId || row.publisher_id === userId,
+      awaitingMe: actorId === userId,
     };
   });
 
-  const socialItems: WorkspaceItem[] = socialRows.map((row) => ({
-    kind: "social_post",
-    id: row.id,
-    title: row.title ?? "Untitled post",
-    site: null,
-    status: row.status ?? "draft",
-    scheduledDate: row.scheduled_date,
-    updatedAt: row.updated_at,
-    ownedByMe:
-      row.created_by === userId ||
-      row.assigned_to_user_id === userId ||
-      row.worker_user_id === userId,
-    awaitingMe: row.assigned_to_user_id === userId,
-  }));
+  const socialItems: WorkspaceItem[] = input.social.map((row) => {
+    const status = (row.status ?? "draft") as SocialPostStatus;
+    const actorId = getStatusActorId(status, row.worker_user_id, row.reviewer_user_id);
+    return {
+      kind: "social_post",
+      id: row.id,
+      title: row.title ?? "Untitled post",
+      site: null,
+      stage: label(status),
+      waitingOn: nameOf(actorId),
+      scheduledDate: row.scheduled_date,
+      overdue: isOverdue(row.scheduled_date, today),
+      daysSinceUpdate: daysBetween(row.updated_at, now),
+      mine:
+        row.created_by === userId ||
+        row.worker_user_id === userId ||
+        row.reviewer_user_id === userId,
+      awaitingMe: actorId === userId,
+    };
+  });
 
-  const combined = [...blogItems, ...socialItems]
-    .sort((a, b) => {
-      // Awaiting-me first, then earliest scheduled date.
-      if (a.awaitingMe !== b.awaitingMe) return a.awaitingMe ? -1 : 1;
-      return asDate(a.scheduledDate) - asDate(b.scheduledDate);
-    })
-    .slice(0, MAX_ITEMS);
-
-  const overdueCount = combined.filter((item) => {
-    if (!item.scheduledDate) return false;
-    const t = new Date(item.scheduledDate).getTime();
-    return !Number.isNaN(t) && t < today;
-  }).length;
+  const all = [...blogItems, ...socialItems].sort((a, b) => {
+    // The caller's own moves first, then their other items, then overdue, then earliest date.
+    if (a.awaitingMe !== b.awaitingMe) return a.awaitingMe ? -1 : 1;
+    if (a.mine !== b.mine) return a.mine ? -1 : 1;
+    if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+    return (a.scheduledDate ?? "9999").localeCompare(b.scheduledDate ?? "9999");
+  });
 
   return {
     userId,
     blogsCount: blogItems.length,
     socialCount: socialItems.length,
-    overdueCount,
-    items: combined,
+    overdueCount: all.filter((item) => item.overdue).length,
+    mineCount: all.filter((item) => item.mine).length,
+    awaitingMeCount: all.filter((item) => item.awaitingMe).length,
+    truncated: all.length > WORKSPACE_MAX_ITEMS,
+    items: all.slice(0, WORKSPACE_MAX_ITEMS),
   };
+}
+
+export async function buildWorkspaceSnapshot(
+  supabase: SupabaseClient,
+  userId: string,
+  timeZone = "America/New_York"
+): Promise<WorkspaceSnapshot> {
+  const [blogResult, socialResult] = await Promise.all([
+    supabase
+      .from("blogs")
+      .select(
+        "id, title, site, writer_status, publisher_status, writer_id, publisher_id, scheduled_publish_date, updated_at"
+      )
+      .neq("publisher_status", "completed")
+      .eq("is_archived", false)
+      .limit(FETCH_LIMIT),
+    supabase
+      .from("social_posts")
+      .select(
+        "id, title, status, scheduled_date, updated_at, created_by, worker_user_id, reviewer_user_id"
+      )
+      .in("status", ACTIVE_SOCIAL_STATUSES)
+      .limit(FETCH_LIMIT),
+  ]);
+
+  // A failed read must not be reported as "the team has 0 open items".
+  const failed = blogResult.error ?? socialResult.error;
+  if (failed) {
+    throw new Error(`Workspace snapshot query failed: ${failed.message}`);
+  }
+  const blogs = (blogResult.data ?? []) as WorkspaceBlogRow[];
+  const social = (socialResult.data ?? []) as WorkspaceSocialRow[];
+
+  const ids = new Set<string>();
+  for (const row of blogs) {
+    if (row.writer_id) ids.add(row.writer_id);
+    if (row.publisher_id) ids.add(row.publisher_id);
+  }
+  for (const row of social) {
+    if (row.worker_user_id) ids.add(row.worker_user_id);
+    if (row.reviewer_user_id) ids.add(row.reviewer_user_id);
+  }
+
+  const names = new Map<string, string>();
+  if (ids.size > 0) {
+    const { data: profileData } = await supabase
+      .from("profiles")
+      .select("id, full_name")
+      .in("id", [...ids]);
+    for (const profile of (profileData ?? []) as Array<{ id: string; full_name: string | null }>) {
+      const name = profile.full_name?.trim();
+      if (name) names.set(profile.id, name);
+    }
+  }
+
+  return summariseWorkspace({
+    userId,
+    blogs,
+    social,
+    names,
+    today: todayInTimezone(timeZone),
+  });
+}
+
+/** One-line summary used when the AI model is unavailable. It ignores the question. */
+export function buildDeterministicWorkspaceAnswer(snapshot: {
+  blogsCount: number;
+  socialCount: number;
+  overdueCount: number;
+  mineCount: number;
+  awaitingMeCount: number;
+}): string {
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const parts = [
+    `The team has ${plural(snapshot.blogsCount, "blog")} and ${plural(snapshot.socialCount, "social post")} open.`,
+    snapshot.mineCount > 0
+      ? `You’re on ${plural(snapshot.mineCount, "item")}, and ${snapshot.awaitingMeCount} ${snapshot.awaitingMeCount === 1 ? "is" : "are"} waiting on you.`
+      : "None of them are assigned to you.",
+  ];
+  if (snapshot.overdueCount > 0) {
+    parts.push(
+      `${snapshot.overdueCount} ${snapshot.overdueCount === 1 ? "is" : "are"} past the scheduled date.`
+    );
+  }
+  return parts.join(" ");
 }

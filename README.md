@@ -70,7 +70,8 @@ Social posts must include at least one valid public live link before they can mo
 
 ## Ask AI workflow helper
 - Ask AI is guidance-only: it explains current workflow state, answers factual questions, and never changes data.
-- `POST /api/ai/assistant` accepts an optional `prompt` (natural-language question) and optional `userTimezone`.
+- `POST /api/ai/assistant` accepts an optional `prompt` (natural-language question), optional `userTimezone`, and optional `history` (earlier turns, so follow-up questions work).
+- On Dashboard, Tasks and Calendar it answers from the whole team's open blogs and social posts (read under the caller’s RLS).
 - Gemini-primary interpretation (default model `gemini-2.5-flash`, override via `GEMINI_MODEL`) with deterministic fallback; `ASK_AI_REQUIRE_GEMINI=true` locks it to Gemini-only in dev/staging.
 - Workflow questions (“Why can’t I publish?”) return humanized blockers and next steps.
 - Factual questions (“What is the title?”, “Who wrote this?”, “When was this published?”) read strictly from grounded RAG metadata loaded from the DB under the caller’s RLS — covers blogs, social posts, and ideas. Missing facts are disclosed, never invented.
@@ -81,7 +82,7 @@ Social posts must include at least one valid public live link before they can mo
   - `answer`,
   - `responseSource` (`gemini` when Gemini is available, otherwise `deterministic` fallback),
   - optional `aiModel` when Gemini is used.
-- In-panel UX: context-aware quick prompts, **Ask another question** button, Retry on error (replays last prompt), panel clears on navigation, confidence meter hidden for factual/Gemini answers.
+- In-panel UX: context-aware quick prompts, a conversation thread with a follow-up input, **Start over** button, Retry on error (replays last prompt), panel clears on navigation, and a notice when the AI model is unavailable and the rule-based view is shown instead.
 
 Detail page ordering rule:
 - Blogs: `Comments` → `Links` → `Assignment & Changes`.

@@ -15,14 +15,15 @@ interface AIMessageProps {
 
 export function AIMessage({ response }: AIMessageProps) {
   const isFactual = !!response.isFactual;
-  const showConfidence =
-    !isFactual && response.responseSource !== 'gemini' && response.confidence > 0;
   // Only show the assignee pill for workflow-oriented answers — it's noise on
   // meta / identity / timeline questions where ownership isn't the subject.
   const showAssignee = !isFactual && !!response.assignee?.name;
   // Drop the "Current State" heading for conversational / factual answers;
   // the answer text stands on its own.
-  const showHeading = !isFactual;
+  // A model answer reads as a message; the heading is kept only for the
+  // rule-based view, where "Current State" is literally what is shown.
+  const fromRules = response.responseSource === 'deterministic';
+  const showHeading = !isFactual && fromRules;
 
   return (
     <div className="flex flex-col gap-5">
@@ -32,6 +33,13 @@ export function AIMessage({ response }: AIMessageProps) {
           <span className="text-ink">{response.assignee.name}</span>
         </div>
       )}
+      {fromRules && (
+        <p className="rounded-lg border border-[color:var(--sh-gray-200)] bg-[color:var(--sh-gray)] px-3 py-2 text-xs leading-5 text-navy-500">
+          The AI model isn’t available right now
+          {response.fallbackReason ? ` (${response.fallbackReason})` : ''}, so this
+          is the basic rule-based view. It may not answer your exact question.
+        </p>
+      )}
       {response.currentState && (
         <section className="space-y-2">
           {showHeading && (
@@ -39,7 +47,7 @@ export function AIMessage({ response }: AIMessageProps) {
               Current State
             </h3>
           )}
-          <p className="text-sm leading-6 text-ink">{response.currentState}</p>
+          <p className="whitespace-pre-line text-sm leading-6 text-ink">{response.currentState}</p>
           {response.links.length > 0 && <AILinksRow links={response.links} />}
         </section>
       )}
@@ -87,14 +95,6 @@ export function AIMessage({ response }: AIMessageProps) {
           aiModel={response.aiModel ?? null}
         />
       ) : null}
-
-      {showConfidence && (
-        <div className="pt-3 border-t border-[color:var(--sh-gray)]">
-          <p className="text-xs text-navy-500">
-            Confidence: {Math.round(response.confidence * 100)}%
-          </p>
-        </div>
-      )}
 
       <div className="pt-3 border-t border-[color:var(--sh-gray)] flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <AIFeedback context={response.feedbackContext} />

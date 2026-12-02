@@ -1396,7 +1396,7 @@ When blog import rows are missing selected values, apply deterministic fallbacks
 
 ## Ask AI Workflow Assistant Contract (MUST)
 
-1. `POST /api/ai/assistant` must support an optional natural-language `prompt` input and optional `userTimezone` (IANA string).
+1. `POST /api/ai/assistant` must support an optional natural-language `prompt` input, optional `userTimezone` (IANA string), and optional `history` (at most 4 earlier `{ prompt, answer }` turns of the same panel conversation). History only helps Gemini resolve what a follow-up refers to; every fact still comes from the fresh snapshot, and the deterministic fallback ignores it.
 2. Ask AI remains advisory-only:
    - no data mutation
    - no workflow transition side effects
@@ -1432,20 +1432,25 @@ When blog import rows are missing selected values, apply deterministic fallbacks
    - Non-200 responses log status, model, attempt, and the first 500 chars of the error body.
    - JSON parse failures and Zod schema failures log a preview of the raw output (first 200 chars) to aid debugging.
    - The Gemini system prompt must forbid exposing raw enum keys and must require answers from `facts` for factual questions.
+   - Depleted billing credits (HTTP 402, or 429 with a billing body) are reported as `credits_depleted` and are not retried.
+   - **Voice.** The system prompt asks for a plain, colleague-style answer that addresses the question first and names people, titles and dates from `facts`. Answers may run to 900 characters and may use `- ` list lines; temperature is 0.4. The snapshot carries `today` in the user's timezone. Grounding rules (facts only, no invented data, no content generation) are unchanged.
 13. **Request de-duplication.** The Ask AI provider must abort any in-flight request when a new request is dispatched or when the user navigates to a different entity.
 14. **Panel state contract.**
    - Route change clears `response`, `error`, `lastPrompt`, and aborts in-flight requests.
-   - `clearResponse()` (“Ask another question”) clears `response`/`error` but preserves `lastPrompt` so `Retry` can replay it.
-   - Confidence meter is hidden for factual intents and for Gemini-authored answers that don’t self-report confidence.
+   - The panel keeps the conversation as `turns` (question + answer pairs) and always shows the question input so users can ask follow-ups. Route change, closing the panel and `clearResponse()` all clear `turns`.
+   - `clearResponse()` (“Start over”) clears `turns`/`response`/`error` but preserves `lastPrompt` so `Retry` can replay it.
+   - The confidence meter is not shown: Gemini answers don’t carry a meaningful one, and the fallback's fixed 99% contradicted its own "may not answer your question" notice.
+   - Gemini-authored answers render as a plain message (no `Current State` heading). Blocker cards attach only for `blockers` / `requirements` / `transition` / `next_steps` intents and quality cards only for `quality`.
+   - Deterministic fallback answers show a notice that the AI model is unavailable (with the reason when known) and keep the `Current State` heading.
 15. **Server-side error messages must not render as `[object Object]`.** API error envelopes are normalized via a defensive extractor in the provider.
 16. **Canonical status labels.** `src/app/api/ai/utils/canonical-labels.ts` is the single source of truth for labels Gemini may use. The system prompt injects this allow-list; the output validator rejects raw enums (`ready_to_publish`, `canva_url`, etc.) and content-generation phrases.
 17. **Output validator.** Every Gemini response passes through `validateGeminiOutput()` before the UI sees it. A rejection sets `validatorFailed=true` and causes the route to fall back to deterministic guidance (same as a Gemini outage).
-18. **Response cache.** `/api/ai/assistant` uses an in-process LRU (`src/app/api/ai/utils/response-cache.ts`) keyed by `userId|entityType|entityId|updatedAt|normalizedPrompt` with a 5-minute TTL. Disabled when `ASK_AI_DISABLE_CACHE=true`. Workspace requests are NOT cached.
+18. **Response cache.** `/api/ai/assistant` uses an in-process LRU (`src/app/api/ai/utils/response-cache.ts`) keyed by `userId|entityType|entityId|updatedAt|normalizedPrompt` with a 5-minute TTL. Disabled when `ASK_AI_DISABLE_CACHE=true`. Workspace requests and follow-ups (requests with `history`) are NOT cached.
 19. **Rate limiting.** Non-admin callers are limited to `ASK_AI_RATE_LIMIT_PER_MINUTE` (default 10) via `src/app/api/ai/utils/rate-limiter.ts`. Admins are exempt. 429 responses include a `Retry-After` header.
 20. **Telemetry.** Every request writes a fire-and-forget row to `ai_assistant_events` via the service-role client (no prompt text, no answer text). Admins read aggregated metrics via `GET /api/admin/ai-health`.
 21. **Feedback loop.** Users can submit thumbs up/down via `POST /api/ai/feedback`, stored in `ai_assistant_feedback`. RLS restricts users to their own rows; admins read everything.
 22. **Safe-link curation.** Ask AI NEVER fabricates URLs. `src/app/api/ai/utils/safe-links.ts` derives a curated link list from grounded facts; Gemini may only reference these by their `key`. The API returns the resolved list as `data.links`.
 23. **Assignee pill.** The API returns `data.assignee = { name, role } | null`, derived from RAG facts. UI surfaces this as a pill at the top of every response so the user knows who currently owns the record.
-24. **Workspace scope.** `entityType = 'workspace'` supplies an aggregated read-only snapshot of a user's owned/assigned blogs and social posts (capped at 25 items). Workspace responses never reference or mutate individual items beyond pointing to them.
+24. **Workspace scope.** `entityType = 'workspace'` supplies an aggregated read-only snapshot of the team's open blogs and social posts, read under the caller's RLS (`src/app/api/ai/utils/multi-entity-context.ts`). Each item carries a friendly `stage`, `waitingOn` (display name of whoever acts next, derived with the same helpers the Tasks page uses), `overdue` (date-only, today is not overdue), `daysSinceUpdate`, and `mine` / `awaitingMe` flags for the caller. Items are sorted caller-first and capped at 40; team totals are counted before the cap. Raw status keys and user ids must not enter the snapshot sent to Gemini. A failed blogs/social read returns a 500 rather than an empty snapshot. Workspace responses never reference or mutate individual items beyond pointing to them.
 25. **Assistant surface.** The Ask AI panel (`AIFloatingAssistant`) is available on content detail pages AND on workspace pages (`/dashboard`, `/tasks`, `/calendar`). Its trigger is `AskAIHeaderButton`, docked in the `AppShell` header. Do NOT reintroduce a floating (fixed-position) Ask AI trigger: it covers whatever scrolls beneath it (table rows, pagination, drawer footers, submit buttons), and padding or z-index changes only move the collision. Hidden elsewhere (Settings, Permissions, Activity History, etc.) per the existing "hide AI where it can't help" rule.
-26. **Model routing.** Default model is `gemini-2.5-flash`; workspace queries with >10 items opt into `ASK_AI_COMPLEX_MODEL` when configured (e.g. `gemini-2.5-pro`).
+26. **Model routing.** Default model is `gemini-2.5-flash`; workspace queries whose team list was truncated (more than 40 open items) opt into `ASK_AI_COMPLEX_MODEL` when configured (e.g. `gemini-2.5-pro`).

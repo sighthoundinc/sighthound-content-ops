@@ -32,8 +32,8 @@ describe("validateGeminiOutput", () => {
     expect(result.issues.some((i) => i.code === "empty_answer")).toBe(true);
   });
 
-  it("rejects answers longer than 600 chars", () => {
-    const result = validateGeminiOutput({ answer: "a".repeat(601) });
+  it("rejects answers longer than 900 chars", () => {
+    const result = validateGeminiOutput({ answer: "a".repeat(901) });
     expect(result.ok).toBe(false);
     expect(result.issues.some((i) => i.code === "answer_too_long")).toBe(true);
   });

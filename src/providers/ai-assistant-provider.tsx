@@ -182,8 +182,18 @@ function mapApiDataToAIResponse(
   };
 }
 
+export interface AITurn {
+  prompt: string;
+  response: AIResponse;
+}
+
+// Keep in step with ASK_AI_MAX_HISTORY_TURNS on the server.
+const MAX_HISTORY_TURNS = 4;
+
 interface AIAssistantContextType {
   isOpen: boolean;
+  /** Completed question/answer pairs of the current conversation, oldest first. */
+  turns: AITurn[];
   isLoading: boolean;
   response: AIResponse | null;
   error: string | null;
@@ -225,6 +235,7 @@ export function AIAssistantProvider({ children }: { children: React.ReactNode })
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [response, setResponse] = useState<AIResponse | null>(null);
+  const [turns, setTurns] = useState<AITurn[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [lastPrompt, setLastPrompt] = useState<string | null>(null);
   const pathname = usePathname();
@@ -252,6 +263,7 @@ export function AIAssistantProvider({ children }: { children: React.ReactNode })
     setIsOpen((prev) => !prev);
     if (isOpen) {
       setResponse(null);
+      setTurns([]);
       setError(null);
     }
   }, [isOpen]);
@@ -259,6 +271,7 @@ export function AIAssistantProvider({ children }: { children: React.ReactNode })
   const closePanel = useCallback(() => {
     setIsOpen(false);
     setResponse(null);
+    setTurns([]);
     setError(null);
   }, []);
 
@@ -266,6 +279,7 @@ export function AIAssistantProvider({ children }: { children: React.ReactNode })
     setIsOpen(false);
     setIsLoading(false);
     setResponse(null);
+    setTurns([]);
     setError(null);
   }, []);
 
@@ -317,6 +331,10 @@ export function AIAssistantProvider({ children }: { children: React.ReactNode })
             userRole,
             prompt: effectivePrompt,
             userTimezone,
+            history: turns.slice(-MAX_HISTORY_TURNS).map((turn) => ({
+              prompt: turn.prompt,
+              answer: turn.response.currentState.slice(0, 1200),
+            })),
           }),
         });
 
@@ -331,12 +349,12 @@ export function AIAssistantProvider({ children }: { children: React.ReactNode })
 
         if (controller.signal.aborted) return;
 
-        setResponse(
-          mapApiDataToAIResponse(data, {
-            entityType,
-            entityId: entityId ?? null,
-          })
-        );
+        const mapped = mapApiDataToAIResponse(data, {
+          entityType,
+          entityId: entityId ?? null,
+        });
+        setResponse(mapped);
+        setTurns((prev) => [...prev, { prompt: effectivePrompt, response: mapped }]);
         setIsOpen(true);
       } catch (err) {
         if (err instanceof Error && (err.name === 'AbortError' || controller.signal.aborted)) {
@@ -348,12 +366,13 @@ export function AIAssistantProvider({ children }: { children: React.ReactNode })
         setIsLoading(false);
       }
     },
-    [user, getContext, userRole, userTimezone]
+    [user, getContext, userRole, userTimezone, turns]
   );
 
   useEffect(() => {
     inflightRef.current?.abort();
     setResponse(null);
+    setTurns([]);
     setError(null);
     setIsLoading(false);
     setLastPrompt(null);
@@ -375,6 +394,7 @@ export function AIAssistantProvider({ children }: { children: React.ReactNode })
   const clearResponse = useCallback(() => {
     inflightRef.current?.abort();
     setResponse(null);
+    setTurns([]);
     setError(null);
     setIsLoading(false);
   }, []);
@@ -385,6 +405,7 @@ export function AIAssistantProvider({ children }: { children: React.ReactNode })
         isOpen,
         isLoading,
         response,
+        turns,
         error,
         lastPrompt,
         togglePanel,

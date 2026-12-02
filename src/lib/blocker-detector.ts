@@ -15,7 +15,7 @@
 export interface DetectorInput {
   entityType: "blog" | "social_post" | "idea";
   status: string;
-  userRole: "writer" | "publisher" | "editor" | "admin";
+  userRole: "writer" | "publisher" | "editor" | "admin" | "viewer";
   userIsOwner: boolean;
   userIsReviewer: boolean;
   fields: Record<string, boolean>; // field name -> is present

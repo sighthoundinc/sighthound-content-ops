@@ -7,6 +7,8 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getUserRoles } from "@/lib/roles";
+import { resolveActiveProfileContext } from "@/lib/server-permissions";
 import {
   createClient,
   type PostgrestError,
@@ -345,6 +347,21 @@ export async function POST(
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
       },
     });
+
+    // Identity comes from the verified token, never from the request body.
+    const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
+    const actor = userData?.user && !userError
+      ? await resolveActiveProfileContext(userData.user.id)
+      : null;
+    if (!actor) {
+      return NextResponse.json(
+        createErrorResponse("UNAUTHORIZED", "Please sign in to use the AI assistant"),
+        { status: 401 }
+      );
+    }
+    const actorRoles = getUserRoles(actor.profile);
+    request.userId = actor.userId;
+    request.userRole = actorRoles.includes("admin") ? "admin" : actorRoles[0] ?? "viewer";
 
     // Rate limit
     const isAdmin = request.userRole === "admin";

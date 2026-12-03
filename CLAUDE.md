@@ -34,6 +34,7 @@ Automated tests exist under `tests/` (Jest + Playwright). CI (`.github/workflows
 | `src/lib/**` logic, Ask AI, MCP | Matching Jest file(s) in `tests/` (`npx jest tests/<name>.test.ts`) |
 | Blog/social status transitions, ownership fields, `task-logic.ts`, `task-action-state.ts`, dashboard/tasks surfaces | `npm run test:workflow` (uses `tests/workflow/database-fake.ts`, no live DB) |
 | Social post editor UI | `npm run test:workflow:ui` |
+| Import date parsing (`blog-import-modal.tsx`) | `npm run test:dates` (same test under three time zones) |
 | UI copy/labels | `npx jest tests/ui/no-forbidden-strings.test.ts` |
 | Shared UI primitives, `globals.css`, typography | `npm run test:visual` (see Visual Regression in `AGENTS.md`) |
 | Permissions / RLS | `npm run test:workflow` + walk `tests/rls/sprint-1-permission-boundaries.checklist.ts` manually |

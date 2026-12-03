@@ -42,13 +42,13 @@ Ownership, not toggles:
 - The person assigned at the current stage (worker or reviewer), or an admin, moves the post.
 - Only admins change assignments or reopen a brief.
 - Brief fields are locked in Ready to Publish and Awaiting Live Link for everyone.
-- `create_social_post` is required to create one; the chosen reviewer must hold `review_social_post`.
+- `create_social_post` is required to create one; the chosen reviewer must hold `review_social_post`. The same check runs when assignments are changed later (detail page and MCP `set_social_post_assignments`), and a view-only account cannot be the worker.
 
 ### Ideas
 - Creating needs `create_idea`. Editing is limited to the creator or an admin. Deleting is admin-only.
 
 ### Viewer
-- API: `authenticateRequest()` rejects every non-GET request from a viewer-only account.
+- API: `authenticateRequest()` rejects every non-GET request from a viewer-only account, except saves to their own settings (`/api/users/profile`, `/api/users/notification-preferences`, `/api/users/integrations`; see `isViewOnlyRequestAllowed()`).
 - Database: `public.is_view_only()` plus the restrictive "Viewers cannot insert / update / delete" policies.
 - UI: create, edit, delete, comment and link-save controls are hidden.
 - Making someone a viewer hands their unfinished blogs and active social posts to the admin who made the change (`/api/users/profile`).

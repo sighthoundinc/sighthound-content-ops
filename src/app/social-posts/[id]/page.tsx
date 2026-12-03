@@ -50,6 +50,7 @@ import {
   formatActivityEventTitle,
 } from "@/lib/activity-history-format";
 import { getUserRoles, isViewOnly } from "@/lib/roles";
+import { normalizeRolePermissionRows, resolvePermissionsForRoles } from "@/lib/permissions";
 import {
   CHANGE_REQUEST_CATEGORY_OPTIONS,
   CHANGE_REQUEST_CHECKLIST_OPTIONS,
@@ -922,6 +923,36 @@ export default function SocialPostEditorPage() {
     }
     setIsAssignmentSaving(true);
     const supabase = getSupabaseBrowserClient();
+    // Same rule as creating a post: the reviewer must hold the review
+    // permission, and a view-only account cannot be given work.
+    const [{ data: assignees }, { data: permissionRows }] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id,role,user_roles")
+        .in("id", [editAssignedToUserId, editReviewerUserId]),
+      supabase.from("role_permissions").select("role,permission_key,enabled"),
+    ]);
+    const findAssignee = (id: string) =>
+      (assignees ?? []).find((row) => row.id === id) as
+        | Pick<ProfileRecord, "role" | "user_roles">
+        | undefined;
+    const reviewer = findAssignee(editReviewerUserId);
+    const canReview =
+      reviewer &&
+      resolvePermissionsForRoles(
+        getUserRoles(reviewer),
+        normalizeRolePermissionRows(permissionRows ?? [])
+      ).includes("review_social_post");
+    if (!canReview) {
+      showError("That person cannot review social posts. Choose an editor or an admin.");
+      setIsAssignmentSaving(false);
+      return;
+    }
+    if (isViewOnly(findAssignee(editAssignedToUserId))) {
+      showError("A view-only account cannot be assigned work.");
+      setIsAssignmentSaving(false);
+      return;
+    }
     const { data, error: saveError } = await supabase
       .from("social_posts")
       .update({

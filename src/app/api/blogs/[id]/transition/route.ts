@@ -159,7 +159,12 @@ export const POST = withApiContract(async function POST(
     payload.writer_status !== undefined &&
     !canTransitionWriterStatus(blog.writer_status, payload.writer_status, has, {
       userId: auth.context.userId,
-      ownerId: payload.writer_id !== undefined ? payload.writer_id : blog.writer_id,
+      // Reviews are judged against the stored owner, so reassigning in the
+      // same request cannot turn your own work into someone else's.
+      ownerId:
+        blog.writer_status === "pending_review" || payload.writer_id === undefined
+          ? blog.writer_id
+          : payload.writer_id,
     })
   ) {
     return NextResponse.json(
@@ -171,7 +176,10 @@ export const POST = withApiContract(async function POST(
     payload.publisher_status !== undefined &&
     !canTransitionPublisherStatus(blog.publisher_status, payload.publisher_status, has, {
       userId: auth.context.userId,
-      ownerId: payload.publisher_id !== undefined ? payload.publisher_id : blog.publisher_id,
+      ownerId:
+        blog.publisher_status === "pending_review" || payload.publisher_id === undefined
+          ? blog.publisher_id
+          : payload.publisher_id,
     })
   ) {
     return NextResponse.json(
@@ -261,6 +269,20 @@ export const POST = withApiContract(async function POST(
   if (nextPublisherStatus !== "not_started" && !nextPublisherId) {
     return NextResponse.json(
       { error: "Assign a publisher before changing publisher status" },
+      { status: 400 }
+    );
+  }
+  // The database resets publishing to not_started while writing is open;
+  // refuse here so the caller is not told a no-op succeeded.
+  if (
+    payload.publisher_status !== undefined &&
+    payload.publisher_status !== blog.publisher_status &&
+    payload.publisher_status !== "not_started" &&
+    payload.publisher_status !== "completed" &&
+    nextWriterStatus !== "completed"
+  ) {
+    return NextResponse.json(
+      { error: "Writing must be completed before publishing can start" },
       { status: 400 }
     );
   }

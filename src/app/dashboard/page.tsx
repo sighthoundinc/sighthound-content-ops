@@ -183,6 +183,7 @@ import { useAuth } from "@/providers/auth-provider";
 import { useAlerts } from "@/providers/alerts-provider";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { markEnd, markStart } from "@/lib/perf-marks";
+import { postBlogTransition } from "@/lib/blog-transition-client";
 import { logDashboardVisitEvent } from "@/app/actions/log-dashboard-visit";
 
 type BlogCommentRecord = {
@@ -856,12 +857,15 @@ export default function DashboardPage() {
   const router = useRouter();
   const { hasPermission, profile, session, user } = useAuth();
   const { showError, showSuccess, showWarning } = useAlerts();
+  const loggedVisitForUserRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!user?.id) {
+    // Once per user, not on every token refresh.
+    if (!user?.id || !session?.access_token || loggedVisitForUserRef.current === user.id) {
       return;
     }
-    void logDashboardVisitEvent(user.id);
-  }, [user?.id]);
+    loggedVisitForUserRef.current = user.id;
+    void logDashboardVisitEvent(session.access_token);
+  }, [user?.id, session?.access_token]);
   const permissionContract = useMemo(
     () => createUiPermissionContract(hasPermission),
     [hasPermission]
@@ -3600,13 +3604,20 @@ export default function DashboardPage() {
     }
 
     await runBulkMutation(async () => {
-      const supabase = getSupabaseBrowserClient();
-      const { error: updateError } = await supabase
-        .from("blogs")
-        .update(updatePayload)
-        .in("id", selectedBlogIds);
-      if (updateError) {
-        throw new Error(updateError.message);
+      // One request per blog so each gets the same rules as a single edit.
+      const failures: string[] = [];
+      for (const blogId of selectedBlogIds) {
+        const result = await postBlogTransition(session?.access_token, blogId, updatePayload);
+        if ("error" in result) {
+          failures.push(result.error);
+        }
+      }
+      if (failures.length > 0) {
+        // Some blogs may have saved; show the real state next to the error.
+        await loadData();
+        throw new Error(
+          `${failures.length} of ${selectedBlogIds.length} blog(s) were not updated: ${failures[0]}`
+        );
       }
 
       const appliedChangeLabels: string[] = [];
@@ -3764,40 +3775,13 @@ export default function DashboardPage() {
       setError(null);
       setSuccessMessage(null);
 
-      const supabase = getSupabaseBrowserClient();
-      let { data, error: updateError } = await supabase
-        .from("blogs")
-        .update(updates)
-        .eq("id", blog.id)
-        .select(BLOG_SELECT_WITH_DATES_WITH_RELATIONS)
-        .single();
-
-      if (isMissingBlogDateColumnsError(updateError)) {
-        const legacyUpdates = {
-          ...updates,
-        };
-        delete (legacyUpdates as { scheduled_publish_date?: string | null })
-          .scheduled_publish_date;
-        delete (legacyUpdates as { display_published_date?: string | null })
-          .display_published_date;
-        delete (legacyUpdates as { target_publish_date?: string | null }).target_publish_date;
-
-        const fallback = await supabase
-          .from("blogs")
-          .update(legacyUpdates)
-          .eq("id", blog.id)
-          .select(BLOG_SELECT_LEGACY_WITH_RELATIONS)
-          .single();
-        data = fallback.data as typeof data;
-        updateError = fallback.error;
-      }
-
-      if (updateError) {
-        console.error("Blog update failed:", updateError);
-        setError("Couldn't save changes. Please try again.");
+      const result = await postBlogTransition(session?.access_token, blog.id, updates);
+      if ("error" in result) {
+        setError(result.error);
         setSuccessMessage(null);
         return;
       }
+      const data = result.blog;
 
       const nextBlog = normalizeBlogRow(
         (data ?? {}) as Record<string, unknown>
@@ -3829,6 +3813,7 @@ export default function DashboardPage() {
       canEditDisplayDate,
       canEditScheduledDate,
       hasPermission,
+      session?.access_token,
     ]
   );
 

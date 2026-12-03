@@ -132,7 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       // Log login event when session is first established
       // Use fire-and-forget to avoid blocking auth flow
-      void logLoginEvent(nextSession.user.id);
+      void logLoginEvent(nextSession.access_token);
       // Note: We do NOT auto-update OAuth connection status here.
       // Users control which providers are "connected" via Settings → Connected Services.
       // This respects manual disconnects — logging in with Google doesn't force
@@ -143,6 +143,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPermissions([]);
       setGoogleConnected(false);
       setSlackConnected(false);
+      return false;
     }
   };
   const refreshPermissions = useCallback(async () => {
@@ -186,7 +187,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (token && inFlight?.token === token) {
         return inFlight.promise;
       }
-      const promise = applySession(nextSession);
+      const promise: Promise<void> = applySession(nextSession).then((loaded) => {
+        // A failed load must not be remembered, or the next event cannot retry.
+        if (loaded === false && inFlight?.promise === promise) {
+          inFlight = null;
+        }
+      });
       inFlight = token ? { token, promise } : null;
       return promise;
     };

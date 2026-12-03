@@ -50,7 +50,11 @@ import {
   formatActivityChangeDescription,
   formatActivityEventTitle,
 } from "@/lib/activity-history-format";
-import { PUBLISHER_STATUS_LABELS, WRITER_STATUS_LABELS } from "@/lib/status";
+import {
+  isBlogPublishingUnderway,
+  PUBLISHER_STATUS_LABELS,
+  WRITER_STATUS_LABELS,
+} from "@/lib/status";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import {
   ExportScopePermissions,
@@ -258,7 +262,7 @@ function getStageForBadge(blog: BlogRecord): LibraryStage {
   if (blog.overall_status === "published") {
     return "published";
   }
-  if (blog.publisher_status === "in_progress") {
+  if (isBlogPublishingUnderway(blog)) {
     return "publishing";
   }
   if (blog.overall_status === "needs_revision") {

@@ -17,9 +17,10 @@ import { POST as reopenSocialBriefRoute } from "@/app/api/social-posts/[id]/reop
 import { POST as transitionSocialPostRoute } from "@/app/api/social-posts/[id]/transition/route";
 import { runAsMcpActor } from "@/lib/mcp/actor-context";
 import { scheduleMcpToolCallLog } from "@/lib/mcp/security";
-import { getUserRoles } from "@/lib/roles";
+import { getUserRoles, isViewOnly } from "@/lib/roles";
 import {
   hasPermission,
+  resolveActiveProfileContext,
   type AuthenticatedRequestContext,
 } from "@/lib/server-permissions";
 import { isValidSocialLiveLink } from "@/lib/social-post-workflow";
@@ -455,6 +456,19 @@ export function registerWriteTools(
       .strict(),
     run: async ({ social_post_id, worker_user_id, reviewer_user_id }) => {
       const post = await loadOwnedSocialPost(context, social_post_id);
+      // Same rule as creating a post (POST /api/social-posts).
+      const [reviewer, worker] = await Promise.all([
+        resolveActiveProfileContext(reviewer_user_id, context.adminClient),
+        resolveActiveProfileContext(worker_user_id, context.adminClient),
+      ]);
+      if (!reviewer?.permissions.has("review_social_post")) {
+        throw new ToolUserError(
+          "That person cannot review social posts. Choose an editor or an admin."
+        );
+      }
+      if (!worker || isViewOnly(worker.profile)) {
+        throw new ToolUserError("The worker must be an active account that is not view-only.");
+      }
       const { data, error } = await context.adminClient
         .from("social_posts")
         .update({ worker_user_id, reviewer_user_id })

@@ -53,6 +53,7 @@ import type {
   WriterStageStatus,
 } from "@/lib/types";
 import { cn, formatDateOnly } from "@/lib/utils";
+import { postBlogTransition } from "@/lib/blog-transition-client";
 import { useAuth } from "@/providers/auth-provider";
 import { useAlerts } from "@/providers/alerts-provider";
 
@@ -178,7 +179,9 @@ function getStageUpdatePayload(blog: BlogRecord, targetStage: BoardStage): Stage
 
   if (targetStage === "reviewing") {
     return {
-      writer_status: "needs_revision",
+      // Arriving from Writing submits the draft; from later stages it is sent back.
+      writer_status:
+        blog.writer_status === "in_progress" ? "pending_review" : "needs_revision",
       publisher_status: "not_started",
     };
   }
@@ -529,21 +532,22 @@ export default function BlogCardBoardPage() {
       }
 
       const statusId = showSaving("Updating stage…");
-      const supabase = getSupabaseBrowserClient();
-
-      const { data, error: updateError } = await supabase
-        .from("blogs")
-        .update(nextPayload)
-        .eq("id", blog.id)
-        .select(BLOG_SELECT_WITH_DATES_WITH_RELATIONS)
-        .single();
-
-      if (updateError) {
-        updateStatus(statusId, { type: "error", message: updateError.message });
+      // Send only what changes: the route starts publishing itself when
+      // writing completes and publisher_status is left out.
+      const changes: Partial<StageUpdatePayload> = {};
+      if (nextPayload.writer_status !== blog.writer_status) {
+        changes.writer_status = nextPayload.writer_status;
+      }
+      if (nextPayload.publisher_status !== blog.publisher_status) {
+        changes.publisher_status = nextPayload.publisher_status;
+      }
+      const result = await postBlogTransition(session?.access_token, blog.id, changes);
+      if ("error" in result) {
+        updateStatus(statusId, { type: "error", message: result.error });
         return;
       }
 
-      const nextBlog = normalizeBlogRow((data ?? {}) as Record<string, unknown>) as BlogRecord;
+      const nextBlog = normalizeBlogRow(result.blog) as BlogRecord;
       setBlogs((previous) =>
         previous.map((candidate) => (candidate.id === blog.id ? nextBlog : candidate))
       );
@@ -552,7 +556,7 @@ export default function BlogCardBoardPage() {
         message: `Status updated to ${BOARD_STAGE_LABELS[targetStage]}.`,
       });
     },
-    [showError, showSaving, updateStatus, validateStageMove]
+    [session?.access_token, showError, showSaving, updateStatus, validateStageMove]
   );
 
   const handleDropOnStage = async (targetStage: BoardStage) => {
@@ -569,6 +573,10 @@ export default function BlogCardBoardPage() {
 
     setDraggingBlogId(null);
     setDragOverStage(null);
+    // Dropping a card back in its own column changes nothing.
+    if (getBoardStage(draggedBlog) === targetStage) {
+      return;
+    }
     await moveBlogToStage(draggedBlog, targetStage);
   };
 

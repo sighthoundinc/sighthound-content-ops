@@ -1,5 +1,8 @@
 import { ALL_PERMISSION_KEYS, resolvePermissionsForRoles } from "@/lib/permissions";
 import { isViewOnly } from "@/lib/roles";
+import { isViewOnlyRequestAllowed } from "@/lib/server-permissions";
+
+jest.mock("@/lib/supabase/server", () => ({}));
 
 describe("viewer role", () => {
   it("resolves to view_* permissions only, even with stray role_permissions rows", () => {
@@ -28,5 +31,16 @@ describe("viewer exclusivity", () => {
     expect(isValidRoleSet(["writer", "publisher"])).toBe(true);
     expect(isValidRoleSet(["viewer", "writer"])).toBe(false);
     expect(isValidRoleSet(["admin", "viewer"])).toBe(false);
+  });
+});
+
+describe("view-only requests", () => {
+  it("allows reads and own-settings saves, nothing else", () => {
+    expect(isViewOnlyRequestAllowed("GET", "/api/blogs")).toBe(true);
+    expect(isViewOnlyRequestAllowed("PATCH", "/api/users/profile")).toBe(true);
+    expect(isViewOnlyRequestAllowed("PATCH", "/api/users/notification-preferences")).toBe(true);
+    expect(isViewOnlyRequestAllowed("POST", "/api/blogs")).toBe(false);
+    expect(isViewOnlyRequestAllowed("POST", "/api/blogs/abc/transition")).toBe(false);
+    expect(isViewOnlyRequestAllowed("DELETE", "/api/users/profile/x")).toBe(false);
   });
 });

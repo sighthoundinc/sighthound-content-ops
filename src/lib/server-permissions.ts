@@ -97,6 +97,20 @@ export async function resolveActiveProfileContext(
     adminClient,
   };
 }
+// Routes where a view-only account edits nothing but its own settings; each
+// one scopes the write to the caller and gates everything else by permission.
+const VIEW_ONLY_SELF_SERVICE_PATHS = [
+  "/api/users/profile",
+  "/api/users/notification-preferences",
+  "/api/users/integrations",
+];
+
+export function isViewOnlyRequestAllowed(method: string, pathname: string) {
+  return (
+    ["GET", "HEAD"].includes(method) || VIEW_ONLY_SELF_SERVICE_PATHS.includes(pathname)
+  );
+}
+
 export async function authenticateRequest(
   request: NextRequest
 ): Promise<{ context: AuthenticatedRequestContext } | AuthFailure> {
@@ -125,7 +139,10 @@ export async function authenticateRequest(
   }
   // API routes write with the service role, which bypasses RLS, so read-only
   // accounts are stopped here for every route at once.
-  if (isViewOnly(context.profile) && !["GET", "HEAD"].includes(request.method)) {
+  if (
+    isViewOnly(context.profile) &&
+    !isViewOnlyRequestAllowed(request.method, request.nextUrl.pathname)
+  ) {
     return { error: "This account is view-only.", status: 403 };
   }
   return { context };

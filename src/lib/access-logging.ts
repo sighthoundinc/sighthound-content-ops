@@ -1,15 +1,21 @@
-import { createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient, createAnonServerClient } from "@/lib/supabase/server";
 
 export type AccessEventType = "login" | "dashboard_visit";
 
 /**
- * Log an access event (login or dashboard visit).
+ * Log an access event (login or dashboard visit) for the owner of a session
+ * token. The user id comes from the verified token, never from the caller.
  * Called server-side only.
  */
 export async function logAccessEvent(
-  userId: string,
+  accessToken: string,
   eventType: AccessEventType
 ): Promise<void> {
+  const { data } = await createAnonServerClient().auth.getUser(accessToken);
+  const userId = data.user?.id;
+  if (!userId) {
+    return;
+  }
   try {
     const adminClient = createAdminClient();
 

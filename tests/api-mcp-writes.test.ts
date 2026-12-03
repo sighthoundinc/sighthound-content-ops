@@ -262,7 +262,7 @@ describe("Content Relay MCP write tools", () => {
     const row = { id: POST_ID, title: "Post", status: "draft", created_by: ACTOR_ID, worker_user_id: ACTOR_ID, reviewer_user_id: OTHER_ID };
     const admin = createMockAdminClient({ social_posts: row });
     jest.mocked(resolveActiveProfileContext).mockResolvedValue(
-      makeContext(admin, ["edit_social_post_brief"])
+      makeContext(admin, ["edit_social_post_brief", "review_social_post"])
     );
     await withClient((client) =>
       client.callTool({
@@ -278,6 +278,22 @@ describe("Content Relay MCP write tools", () => {
         contentType: "social_post",
       }),
     ]);
+  });
+
+  test("set_social_post_assignments refuses a reviewer without the review permission", async () => {
+    const row = { id: POST_ID, title: "Post", status: "draft", created_by: ACTOR_ID, worker_user_id: ACTOR_ID, reviewer_user_id: ACTOR_ID };
+    const admin = createMockAdminClient({ social_posts: row });
+    jest.mocked(resolveActiveProfileContext).mockResolvedValue(
+      makeContext(admin, ["edit_social_post_brief"])
+    );
+    const result = await withClient((client) =>
+      client.callTool({
+        name: "set_social_post_assignments",
+        arguments: { social_post_id: POST_ID, worker_user_id: OTHER_ID, reviewer_user_id: OTHER_ID },
+      })
+    );
+    expect(text(result)).toMatch(/cannot review social posts/);
+    expect(admin.writes).toEqual([]);
   });
 
   test("delete_social_post runs the app's delete route and surfaces its rule", async () => {

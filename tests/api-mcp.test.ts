@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
+import { sanitizeOrSearchValue } from "@/lib/mcp/tools/shared";
 
 import { POST } from "@/app/api/mcp/route";
 import { POST as postMcpUrlSecret } from "@/app/api/mcp/s/[secret]/route";
@@ -580,6 +581,12 @@ describe("Content Relay read-only MCP endpoint", () => {
         expect.objectContaining({ table: "blogs", method: "range", args: [0, 9] }),
       ])
     );
+  });
+
+  test("search keeps punctuation as single-character wildcards", () => {
+    expect(sanitizeOrSearchValue("name@sighthound.com")).toBe("name@sighthound_com");
+    expect(sanitizeOrSearchValue("Redactor 4.0: What's new")).toBe("Redactor 4_0_ What_s new");
+    expect(sanitizeOrSearchValue(" %_*(),.: ")).toBe("");
   });
 
   test.each([

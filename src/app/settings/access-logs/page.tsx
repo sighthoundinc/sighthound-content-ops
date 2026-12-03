@@ -27,6 +27,7 @@ import {
   isApiFailure,
   parseApiResponseJson,
 } from "@/lib/api-response";
+import { hasRole } from "@/lib/roles";
 import type { ProfileRecord } from "@/lib/types";
 import {
   DEFAULT_TABLE_ROW_LIMIT,
@@ -62,7 +63,7 @@ const ACCESS_LOGS_USER_DROPDOWN_ID = "access-logs-user-dropdown";
 export default function AccessLogsPage() {
   const { session, profile } = useAuth();
   const { showError } = useAlerts();
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = hasRole(profile, "admin");
 
   const [activities, setActivities] = useState<UnifiedActivity[]>([]);
   const [totalCount, setTotalCount] = useState(0);

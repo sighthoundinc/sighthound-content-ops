@@ -95,9 +95,13 @@ export function boundedPaginationSchema() {
   };
 }
 
+// Punctuation becomes the single-character wildcard, so "4.0: What's" still
+// matches the stored title and an email still matches, while nothing typed can
+// break out of a PostgREST or() filter.
 export function sanitizeOrSearchValue(value: string) {
   return value
-    .replace(/[%*_(),.:\\\\\"']/g, " ")
+    .trim()
     .replace(/\s+/g, " ")
-    .trim();
+    .replace(/[%*_(),.:\\"']/g, "_")
+    .replace(/^[_ ]+$/, "");
 }

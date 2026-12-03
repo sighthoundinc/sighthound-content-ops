@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/server-permissions";
+import { hasRole } from "@/lib/roles";
 import { withApiContract } from "@/lib/api-contract";
 type AccessLogRow = {
   id: string;
@@ -25,7 +26,7 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
     }
 
     const { adminClient, userId: currentUserId, profile } = auth.context;
-    const isAdmin = profile.role === "admin";
+    const isAdmin = hasRole(profile, "admin");
 
     const url = new URL(request.url);
     let userId: string | null = url.searchParams.get("user_id");

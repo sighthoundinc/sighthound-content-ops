@@ -46,6 +46,21 @@ export const POST = withApiContract(async function POST(
     return NextResponse.json({ error: "Social post not found" }, { status: 404 });
   }
 
+  if (payload.parent_comment_id) {
+    const { data: parent } = await auth.context.adminClient
+      .from("social_post_comments")
+      .select("id")
+      .eq("id", payload.parent_comment_id)
+      .eq("social_post_id", id)
+      .maybeSingle();
+    if (!parent) {
+      return NextResponse.json(
+        { error: "The comment being replied to is not on this post." },
+        { status: 400 }
+      );
+    }
+  }
+
   const { data: insertedComment, error: insertError } = await auth.context.adminClient
     .from("social_post_comments")
     .insert({

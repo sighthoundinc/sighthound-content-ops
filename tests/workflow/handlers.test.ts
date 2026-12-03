@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { POST as socialTransition } from "@/app/api/social-posts/[id]/transition/route";
 import { POST as blogTransition } from "@/app/api/blogs/[id]/transition/route";
 import { POST as reopenBrief } from "@/app/api/social-posts/[id]/reopen-brief/route";
-import { authenticateRequest } from "@/lib/server-permissions";
+import { authenticateRequest, hasPermission } from "@/lib/server-permissions";
 import { emitEvent } from "@/lib/emit-event";
 import { databaseFake } from "./database-fake";
 
@@ -278,4 +278,32 @@ describe("blog publishing prerequisite", () => {
       await denied(blogTransition, { publisher_status: "completed" }, 400, "BAD_REQUEST");
     }
   );
+
+  test("a writer cannot reassign the stage and approve their own draft in one request", async () => {
+    db.state.record = {
+      id: base.id, writer_id: "worker", publisher_id: "publisher",
+      writer_status: "pending_review", publisher_status: "not_started",
+      updated_at: "2026-03-08T12:00:00.000Z",
+    };
+    actor("worker");
+    jest.mocked(hasPermission).mockImplementation((_context, key) =>
+      ["request_revision", "change_writer_assignment"].includes(key)
+    );
+    const result = await call(blogTransition, {
+      writer_id: "00000000-0000-4000-8000-000000000099", writer_status: "completed",
+    });
+    jest.mocked(hasPermission).mockImplementation(() => true);
+    expect(result.status).toBe(403);
+    expect(db.updates).toEqual([]);
+  });
+
+  test("publishing cannot start while writing is open", async () => {
+    db.state.record = {
+      id: base.id, writer_id: "worker", publisher_id: "publisher",
+      writer_status: "in_progress", publisher_status: "not_started",
+      updated_at: "2026-03-08T12:00:00.000Z",
+    };
+    actor("publisher");
+    await denied(blogTransition, { publisher_status: "in_progress" }, 400, "BAD_REQUEST");
+  });
 });

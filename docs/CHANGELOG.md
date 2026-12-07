@@ -6,6 +6,10 @@ Newest entries first.
 
 ## 2026-12-07
 
+### Changed — `SPECIFICATION.md`, `OPERATIONS.md`
+
+- New accounts start as read-only `viewer` and sign-up data can no longer set a role (migration `20261207160000`, applied to production). Corrected the domain-rule migration number to `20261125130001`.
+
 ### Changed — `AGENTS.md`, `SPECIFICATION.md`, `HOW_TO_USE_APP.md`
 
 - Ask AI: email addresses removed from facts; the no-model workspace answer lists waiting-on-you and overdue items; workspace answers link to the records they name.
@@ -39,7 +43,7 @@ Newest entries first.
 
 ### Changed — `SPECIFICATION.md`, `OPERATIONS.md`
 
-- §16 auth: middleware keeps the OAuth `code`/`error` params on the `/login` redirect (the cause of Google/Slack sign-in silently failing); only `@sighthound.com` accounts may sign in (trigger `enforce_sighthound_email_domain`, migration `20261125130000`, applied to production); AuthProvider loads once per access token.
+- §16 auth: middleware keeps the OAuth `code`/`error` params on the `/login` redirect (the cause of Google/Slack sign-in silently failing); only `@sighthound.com` accounts may sign in (trigger `enforce_sighthound_email_domain`, migration `20261125130001`, applied to production); AuthProvider loads once per access token.
 - §4 blog workflow: documented the corrected `overall_status` derivation (migration `20261125131000`, applied to production), the "Publishing" display rule, and the Reviewing column rule.
 - `OPERATIONS.md` §13: new troubleshooting entry for a sign-in that returns to `/login` with `?error=`.
 - Dashboard config done outside the repo: Supabase redirect allow-list gained `https://sighthound-content-ops.vercel.app/**`; the Slack app was reinstalled to apply pending scope changes.

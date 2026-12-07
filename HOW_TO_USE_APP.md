@@ -55,6 +55,7 @@ Your role decides which buttons you see. If an action is missing or greyed out, 
 | Viewer | Read-only. Can open and read everything and use Ask AI, but cannot create, edit, comment or delete. Can still update their own profile, timezone and notification settings. |
 
 Rules that apply to everyone:
+- A new account (first Google or Slack sign-in) starts as **Viewer**. An admin gives it a working role in Settings.
 - One person can hold several roles, for example Writer and Editor, and gets what each role allows. Viewer is the exception: it is never combined with another role.
 - Only the person assigned to a stage moves it forward. The assigned writer moves the writing stage; the assigned publisher moves the publishing stage.
 - Nobody reviews their own work. Approving or sending back is done by an editor or an admin who is not the person who did the work. Reassigning a blog and approving it in the same save is refused, so you cannot hand your own draft to someone else and approve it.

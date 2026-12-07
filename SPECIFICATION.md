@@ -172,6 +172,7 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
 - Internal links open in same tab.
 - External links open in new tab.
 - Social post final completion requires saved live-link proof.
+- Bell notifications for other people's actions: `user_notifications` (own rows readable, service-role writes), written by `src/lib/in-app-notify.ts`.
 - Slack workflow alerts end with a bracketed link button (`[Open blog]`, `[Open post]`, `[Open thread]`, `[Submit link]`). `blogs_bulk_updated` links to `/blogs` with `[Open blogs]`, appends the change summary to the action line, and lists up to 10 titles plus `…and N more`.
 - Slack deep-link base URL resolution is deterministic: `NEXT_PUBLIC_APP_URL` → `APP_URL` → `https://sighthound-content-ops.vercel.app`.
 - Slack delivery suppresses preview unfurls (`unfurl_links: false`, `unfurl_media: false`) while retaining clickable links.
@@ -232,7 +233,7 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
   - `people` answers writer / publisher / creator / reviewer / assignee.
   - `timeline` answers creation, schedule, and publish dates plus draft-to-publish duration for blogs.
 - Blog timeline answers prefer `actualPublishedAt` over `displayPublishedDate`; when the two differ, the displayed date is disclosed as “shown as …”.
-- Workspace requests (`entityType = "workspace"`, on Dashboard / Tasks / Calendar) read the whole team's open blogs and social posts under the caller's RLS, capped at 40 items sorted caller-first. Each item exposes a friendly stage, who it is waiting on (by name), overdue flag, days since last update, and whether it is the caller's. The deterministic fallback is a one-line count summary.
+- Workspace requests (`entityType = "workspace"`, on Dashboard / Tasks / Calendar) read the whole team's open blogs and social posts under the caller's RLS, capped at 40 items sorted caller-first. Each item exposes a friendly stage, who it is waiting on (by name), overdue flag, days since last update, and whether it is the caller's. The deterministic fallback is a count summary plus the items waiting on the caller and the overdue ones. Answers link to the records they name (max 6). Facts sent to the model carry names, never email addresses.
 - Ideas never report workflow blockers (including the terminal-stage blocker); ideas are intake-only.
 - When `questionIntent` is factual, `blockers`, `qualityIssues`, `nextSteps` are empty and `confidence` is `0`.
 - Response includes deterministic workflow data plus prompt-specific metadata:

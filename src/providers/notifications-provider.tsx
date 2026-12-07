@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { shouldSendNotification } from "@/lib/notification-helpers";
@@ -229,6 +230,37 @@ export function NotificationsProvider({
     },
     [upsertNotification, userIdCache]
   );
+
+  // Notifications other people's actions created for this user. Read/cleared
+  // state stays in this browser, keyed by row id.
+  const seenServerIds = useRef(new Set<string>());
+  useEffect(() => {
+    if (!isHydrated || !userIdCache) return;
+    const sync = async () => {
+      const { data } = await getSupabaseBrowserClient()
+        .from("user_notifications")
+        .select("id,type,title,message,href,created_at")
+        .eq("user_id", userIdCache)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      for (const row of (data ?? []).reverse()) {
+        if (seenServerIds.current.has(row.id)) continue;
+        seenServerIds.current.add(row.id);
+        await pushNotification({
+          sourceId: row.id,
+          type: row.type,
+          title: row.title,
+          message: row.message,
+          href: row.href,
+          timestamp: Date.parse(row.created_at),
+        });
+      }
+    };
+    void sync();
+    // shortcut: polling, move to Supabase realtime if a minute is too slow.
+    const timer = window.setInterval(() => void sync(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [isHydrated, userIdCache, pushNotification]);
 
   const markAsRead = useCallback((id: string) => {
     setNotifications((previous) =>

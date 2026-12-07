@@ -26,11 +26,11 @@ interface NotificationType {
 }
 
 const NOTIFICATION_TYPES: NotificationType[] = [
-  { key: "task_assigned", label: "Task Assignment", description: "When you assign a blog or social post" },
-  { key: "stage_changed", label: "Stage Changes", description: "When you move a blog or social post to a new stage" },
-  { key: "awaiting_action", label: "Awaiting Action", description: "When something you changed now needs a next step" },
-  { key: "submitted_for_review", label: "Submissions", description: "When you submit a blog for review" },
-  { key: "published", label: "Publications", description: "When you publish a blog" },
+  { key: "task_assigned", label: "Task Assignment", description: "When a blog or social post is assigned to you" },
+  { key: "stage_changed", label: "Stage Changes", description: "Comments on your items, and your own stage changes" },
+  { key: "awaiting_action", label: "Awaiting Action", description: "When something is waiting on you" },
+  { key: "submitted_for_review", label: "Submissions", description: "When something is submitted for your review" },
+  { key: "published", label: "Publications", description: "When your blog or social post is published" },
 ];
 
 
@@ -221,7 +221,7 @@ export function NotificationPreferencesForm({
         In-app Notifications
       </h3>
       <p className="mt-1 text-sm text-navy-500">
-        Controls the bell in this browser. Slack alerts are set separately by an admin.
+        Controls the bell. Slack alerts are set separately by an admin.
       </p>
 
       <div className="mt-6 space-y-4">

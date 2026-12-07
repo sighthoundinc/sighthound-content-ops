@@ -3,6 +3,7 @@ import {
   isSlackAlertEnabled,
   loadSlackSettings,
 } from "@/lib/slack-events";
+import { recordInAppNotifications } from "@/lib/in-app-notify";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export type SlackWorkflowEventType =
@@ -140,6 +141,15 @@ export async function emitWorkflowSlackEvent(
     console.warn("[emitWorkflowSlackEvent] missing content id", input.eventType);
     return;
   }
+
+  await recordInAppNotifications(adminClient, {
+    eventType: input.eventType,
+    blogId,
+    socialPostId,
+    title: input.title,
+    actorUserId: input.actorUserId,
+    targetUserIds: [input.targetUserId, ...(input.targetUserIds ?? [])],
+  });
 
   const settings = await loadSlackSettings(adminClient);
   if (!isSlackAlertEnabled(settings, input.eventType)) {

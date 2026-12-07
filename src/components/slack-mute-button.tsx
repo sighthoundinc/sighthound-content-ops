@@ -11,6 +11,7 @@ export function SlackMuteButton({ contentId }: { contentId: string }) {
   const { session } = useAuth();
   const { showSuccess, showError } = useAlerts();
   const [muted, setMuted] = useState<boolean | null>(null);
+  const [mutedBy, setMutedBy] = useState<string | null>(null);
   const token = session?.access_token;
 
   useEffect(() => {
@@ -19,7 +20,10 @@ export function SlackMuteButton({ contentId }: { contentId: string }) {
       headers: { authorization: `Bearer ${token}` },
     })
       .then((response) => response.json())
-      .then((body) => setMuted(body?.available ? Boolean(body.muted) : null))
+      .then((body) => {
+        setMuted(body?.available ? Boolean(body.muted) : null);
+        setMutedBy(body?.mutedBy ?? null);
+      })
       .catch(() => setMuted(null));
   }, [contentId, token]);
 
@@ -41,12 +45,18 @@ export function SlackMuteButton({ contentId }: { contentId: string }) {
       return;
     }
     setMuted(!muted);
+    setMutedBy(null);
     showSuccess(muted ? "Slack alerts on for this item." : "Slack alerts muted for this item.");
   };
 
   return (
-    <Button variant="secondary" size="sm" onClick={() => void toggle()} aria-pressed={muted}>
-      {muted ? "Unmute Slack" : "Mute Slack"}
-    </Button>
+    <>
+      {muted && mutedBy ? (
+        <span className="text-sm text-navy-500">Muted by {mutedBy}</span>
+      ) : null}
+      <Button variant="secondary" size="sm" onClick={() => void toggle()} aria-pressed={muted}>
+        {muted ? "Unmute Slack" : "Mute Slack"}
+      </Button>
+    </>
   );
 }

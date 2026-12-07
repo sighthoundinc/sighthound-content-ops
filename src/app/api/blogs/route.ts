@@ -9,6 +9,7 @@ import {
 import { hasPermission, authenticateRequest } from "@/lib/server-permissions";
 import { POST as transitionBlog } from "@/app/api/blogs/[id]/transition/route";
 import { runAsMcpActor } from "@/lib/mcp/actor-context";
+import { recordInAppNotifications } from "@/lib/in-app-notify";
 import { emitWorkflowSlackEvent } from "@/lib/server-slack-emitter";
 import type { PublisherStageStatus, WriterStageStatus } from "@/lib/types";
 
@@ -268,6 +269,22 @@ export const PATCH = withApiContract(async function PATCH(request: NextRequest) 
         .select("id,full_name")
         .in("id", personIds);
       for (const row of data ?? []) nameById.set(row.id, row.full_name);
+    }
+    // Bulk edits skip the per-blog events, so tell new assignees here.
+    for (const [eventType, personId] of [
+      ["writer_assigned", changes.writer_id],
+      ["publisher_assigned", changes.publisher_id],
+    ] as const) {
+      if (!personId) continue;
+      for (const blog of updated) {
+        await recordInAppNotifications(auth.context.adminClient, {
+          eventType,
+          blogId: blog.id,
+          title: blog.title,
+          actorUserId: auth.context.userId,
+          targetUserIds: [personId],
+        });
+      }
     }
     await emitWorkflowSlackEvent(auth.context.adminClient, {
       eventType: "blogs_bulk_updated",

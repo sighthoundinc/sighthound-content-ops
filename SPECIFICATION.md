@@ -172,6 +172,7 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
 - Internal links open in same tab.
 - External links open in new tab.
 - Social post final completion requires saved live-link proof.
+- Bell notifications for other people's actions: `user_notifications` (own rows readable, service-role writes), written by `src/lib/in-app-notify.ts`.
 - Slack workflow alerts end with a bracketed link button (`[Open blog]`, `[Open post]`, `[Open thread]`, `[Submit link]`). `blogs_bulk_updated` links to `/blogs` with `[Open blogs]`, appends the change summary to the action line, and lists up to 10 titles plus `…and N more`.
 - Slack deep-link base URL resolution is deterministic: `NEXT_PUBLIC_APP_URL` → `APP_URL` → `https://sighthound-content-ops.vercel.app`.
 - Slack delivery suppresses preview unfurls (`unfurl_links: false`, `unfurl_media: false`) while retaining clickable links.

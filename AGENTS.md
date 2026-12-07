@@ -957,6 +957,7 @@ To keep idea intake predictable and avoid split editing patterns:
 **Automatic enforcement at emission point** ensures all notifications respect user preferences without requiring code changes throughout the codebase.
 
 #### Architecture
+- **Cross-user bell**: `src/lib/in-app-notify.ts` writes `user_notifications` rows server-side; the provider polls them and passes each through `pushNotification()`
 - **Single Source of Truth**: `shouldSendNotification()` in `src/lib/notification-helpers.ts` enforces preferences
 - **Enforcement Point**: `pushNotification()` in `src/providers/notifications-provider.tsx` checks preferences before emitting
 - **Automatic Coverage**: All existing and future notification calls are automatically filtered

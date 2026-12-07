@@ -379,7 +379,7 @@ Content Relay uses an authored workspace hierarchy rather than a generic dashboa
 ## 11) Slack workflow alerts
 - Workflow updates are posted to `#content-ops-alerts` when something is waiting on someone, and when it is published. By default there is no alert for newly created items, social creative approval, or awaiting live link.
 - On weekdays one message lists overdue work.
-- Admins choose the alerts, comment text and quiet hours in Settings → Slack Channel Alerts. "Mute Slack" on a blog or social post silences that item for everyone.
+- Admins choose the alerts, comment text and quiet hours in Settings → Slack Channel Alerts. "Mute Slack" on a blog or social post silences that item for everyone. The button shows only to admins and the people on that item (writer, publisher, assignee, reviewer or creator).
 - Each alert shows the content type and site, the title, what happened, and who did it, followed by a link button such as `[Open blog]`, `[Open post]` or `[Submit link]`.
 - A Dashboard bulk edit posts one alert, `N blogs updated`, with what changed, the first 10 titles, and an `[Open blogs]` link.
 - If app URL config is missing, links still work via fallback base URL: `https://sighthound-content-ops.vercel.app`.

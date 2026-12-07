@@ -7,6 +7,8 @@ import {
   normalizeBlogRow,
 } from "@/lib/blog-schema";
 import { hasPermission, authenticateRequest } from "@/lib/server-permissions";
+import { POST as transitionBlog } from "@/app/api/blogs/[id]/transition/route";
+import { runAsMcpActor } from "@/lib/mcp/actor-context";
 import { emitWorkflowSlackEvent } from "@/lib/server-slack-emitter";
 import type { PublisherStageStatus, WriterStageStatus } from "@/lib/types";
 
@@ -169,4 +171,110 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
   });
 
   return NextResponse.json({ blog: createdBlog }, { status: 201 });
+});
+
+const bulkUpdatePayloadSchema = z
+  .object({
+    blog_ids: z.array(z.string().uuid()).min(1).max(100),
+    changes: z
+      .object({
+        writer_id: z.string().uuid().nullable().optional(),
+        publisher_id: z.string().uuid().nullable().optional(),
+        writer_status: z.enum(WRITER_STAGE_STATUSES).optional(),
+        publisher_status: z.enum(PUBLISHER_STAGE_STATUSES).optional(),
+      })
+      .strict()
+      .refine((changes) => Object.keys(changes).length > 0, {
+        message: "Choose at least one change",
+      }),
+  })
+  .strict();
+
+function describeBulkChanges(
+  changes: z.infer<typeof bulkUpdatePayloadSchema>["changes"],
+  nameById: Map<string, string>
+) {
+  const label = (value: string) => value.replace(/_/g, " ");
+  const person = (id: string | null) => (id ? nameById.get(id) ?? "someone" : "nobody");
+  const parts: string[] = [];
+  if (changes.writer_id !== undefined) parts.push(`writer: ${person(changes.writer_id)}`);
+  if (changes.publisher_id !== undefined) parts.push(`publisher: ${person(changes.publisher_id)}`);
+  if (changes.writer_status) parts.push(`writing: ${label(changes.writer_status)}`);
+  if (changes.publisher_status) parts.push(`publishing: ${label(changes.publisher_status)}`);
+  return parts.join(", ");
+}
+
+// Bulk edit: each blog goes through the transition route (same rules as a
+// single edit) with its own Slack posts turned off, then one summary is sent.
+export const PATCH = withApiContract(async function PATCH(request: NextRequest) {
+  const auth = await authenticateRequest(request);
+  if ("error" in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const parsed = bulkUpdatePayloadSchema.safeParse(
+    await request.json().catch(() => ({}))
+  );
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid bulk update" },
+      { status: 400 }
+    );
+  }
+  const { blog_ids: blogIds, changes } = parsed.data;
+
+  const updated: Array<{ id: string; title: string; site: string }> = [];
+  const failed: Array<{ id: string; error: string }> = [];
+  for (const id of Array.from(new Set(blogIds))) {
+    const response = await runAsMcpActor(auth.context, () =>
+      transitionBlog(
+        new NextRequest(new URL(`/api/blogs/${id}/transition`, request.url), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...changes, notify: false }),
+        }),
+        { params: Promise.resolve({ id }) }
+      )
+    );
+    const body = (await response.json().catch(() => null)) as {
+      blog?: { title?: string; site?: string };
+      error?: string;
+    } | null;
+    if (response.ok && body?.blog) {
+      updated.push({ id, title: body.blog.title ?? "Untitled blog", site: body.blog.site ?? "sighthound.com" });
+    } else {
+      failed.push({ id, error: body?.error ?? `Request failed (${response.status}).` });
+    }
+  }
+
+  if (updated.length > 0) {
+    const personIds = [changes.writer_id, changes.publisher_id].filter(
+      (value): value is string => typeof value === "string"
+    );
+    const nameById = new Map<string, string>();
+    if (personIds.length > 0) {
+      const { data } = await auth.context.adminClient
+        .from("profiles")
+        .select("id,full_name")
+        .in("id", personIds);
+      for (const row of data ?? []) nameById.set(row.id, row.full_name);
+    }
+    await emitWorkflowSlackEvent(auth.context.adminClient, {
+      eventType: "blogs_bulk_updated",
+      blogId: updated[0].id,
+      title: `${updated.length} blog${updated.length === 1 ? "" : "s"} updated`,
+      site: updated[0].site,
+      actorUserId: auth.context.userId,
+      itemTitles: updated.map((blog) => blog.title),
+      changeSummary: describeBulkChanges(changes, nameById),
+    });
+  }
+
+  return NextResponse.json(
+    {
+      updated: updated.map((blog) => blog.id),
+      failed,
+      ...(updated.length === 0 ? { error: failed[0]?.error ?? "No blogs were updated." } : {}),
+    },
+    { status: updated.length === 0 ? 400 : 200 }
+  );
 });

@@ -18,7 +18,8 @@ export type SlackWorkflowEventType =
   | "social_published"
   | "social_live_link_reminder"
   | "social_review_overdue"
-  | "social_publish_overdue";
+  | "social_publish_overdue"
+  | "blogs_bulk_updated";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -35,6 +36,9 @@ type EmitWorkflowSlackEventInput = {
   targetUserNames?: string[] | null;
   targetUserId?: string | null;
   targetUserIds?: Array<string | null | undefined>;
+  // blogs_bulk_updated only: the blogs changed and what changed.
+  itemTitles?: string[];
+  changeSummary?: string;
 };
 
 const ROLE_LABELS = new Set([
@@ -167,6 +171,8 @@ export async function emitWorkflowSlackEvent(
         targetUserNames: targetUserNames.length > 0 ? targetUserNames : undefined,
         appUrl: process.env.NEXT_PUBLIC_APP_URL,
         commentBody,
+        itemTitles: input.itemTitles,
+        changeSummary: input.changeSummary,
       },
     });
   } catch (error) {

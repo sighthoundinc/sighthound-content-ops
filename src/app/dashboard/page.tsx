@@ -3604,19 +3604,31 @@ export default function DashboardPage() {
     }
 
     await runBulkMutation(async () => {
-      // One request per blog so each gets the same rules as a single edit.
-      const failures: string[] = [];
-      for (const blogId of selectedBlogIds) {
-        const result = await postBlogTransition(session?.access_token, blogId, updatePayload);
-        if ("error" in result) {
-          failures.push(result.error);
-        }
+      // One server call: every blog gets the single-edit rules, and Slack
+      // gets one summary message instead of one per blog.
+      const response = await fetch("/api/blogs", {
+        method: "PATCH",
+        headers: {
+          authorization: `Bearer ${session?.access_token ?? ""}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ blog_ids: selectedBlogIds, changes: updatePayload }),
+      }).catch(() => null);
+      if (!response) {
+        throw new Error("We couldn't apply bulk changes.");
       }
-      if (failures.length > 0) {
+      const result = await parseApiResponseJson<{
+        updated?: string[];
+        failed?: Array<{ id: string; error: string }>;
+      }>(response);
+      const failures = result.failed ?? [];
+      if (isApiFailure(response, result) || failures.length > 0) {
         // Some blogs may have saved; show the real state next to the error.
         await loadData();
         throw new Error(
-          `${failures.length} of ${selectedBlogIds.length} blog(s) were not updated: ${failures[0]}`
+          failures.length > 0
+            ? `${failures.length} of ${selectedBlogIds.length} blog(s) were not updated: ${failures[0].error}`
+            : getApiErrorMessage(result, "We couldn't apply bulk changes.")
         );
       }
 

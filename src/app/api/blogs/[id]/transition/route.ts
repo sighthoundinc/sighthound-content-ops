@@ -44,6 +44,8 @@ const transitionPayloadSchema = z
     target_publish_date: z.string().date().nullable().optional(),
     actual_published_at: z.string().nullable().optional(),
     is_archived: z.boolean().optional(),
+    // false: skip this blog's Slack posts (bulk edits send one summary instead).
+    notify: z.boolean().optional(),
   })
   .strict();
 
@@ -397,7 +399,7 @@ export const POST = withApiContract(async function POST(
   }
 
   await Promise.all(
-    slackEmissions.map((emission) =>
+    (payload.notify === false ? [] : slackEmissions).map((emission) =>
       emitWorkflowSlackEvent(auth.context.adminClient, {
         eventType: emission.eventType,
         blogId: id,

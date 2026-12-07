@@ -34,10 +34,10 @@ const SERVICES = [
     key: "slack" as const,
     name: "Slack",
     icon: "slack" as const,
-    descriptionDisconnected: "Connect Slack to receive workflow notifications and reminders.",
-    descriptionConnected: "You will receive workflow notifications and reminders in Slack.",
+    descriptionDisconnected: "Sign in with your Slack account.",
+    descriptionConnected: "Your Slack account is linked for sign-in. Team alerts post to the Slack channel.",
     connectedAtKey: "slack_connected_at" as const,
-    purpose: "Notifications",
+    purpose: "Sign-in",
   },
 ];
 

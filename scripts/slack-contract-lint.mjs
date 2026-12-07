@@ -48,7 +48,7 @@ async function main() {
   for (const fixture of fixtures) {
     let message;
     try {
-      message = buildMessage(fixture.payload);
+      message = buildMessage(fixture.payload, { fallbackAppUrl: fixture.payload.appUrl });
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       failures.push({ fixtureId: fixture.id, ruleId: "build_message_throws", reason: msg });

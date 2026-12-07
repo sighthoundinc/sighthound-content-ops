@@ -25,6 +25,12 @@ export const EVENT_CONTENT_TYPE = {
   social_review_overdue: "Social",
   social_publish_overdue: "Social",
   blogs_bulk_updated: "Blog",
+  publisher_assigned: "Blog",
+  writer_submitted: "Blog",
+  writer_changes_requested: "Blog",
+  publisher_review: "Blog",
+  social_assigned: "Social",
+  overdue_digest: "Relay",
 };
 
 export const EVENT_ACTION = {
@@ -47,10 +53,16 @@ export const EVENT_ACTION = {
   social_review_overdue: "Review overdue - immediate action required",
   social_publish_overdue: "Publish overdue - immediate action required",
   blogs_bulk_updated: "Bulk update",
+  publisher_assigned: "Publisher assigned - publishing is yours",
+  writer_submitted: "Draft submitted - awaiting review",
+  writer_changes_requested: "Revision requested - awaiting the writer",
+  publisher_review: "Publishing submitted - awaiting approval",
+  social_assigned: "Assigned - awaiting you",
+  overdue_digest: "Waiting past due",
 };
 
 // One message for a bulk edit: lists the blogs and links to the Blogs list.
-export const BULK_EVENT_TYPES = new Set(["blogs_bulk_updated"]);
+export const BULK_EVENT_TYPES = new Set(["blogs_bulk_updated", "overdue_digest"]);
 export const MAX_BULK_TITLES = 10;
 
 export function buildBulkItemLines(itemTitles, maxItems = MAX_BULK_TITLES) {
@@ -156,6 +168,9 @@ export function normalizeCommentBody(value, maxLength = MAX_COMMENT_BODY_LENGTH)
 }
 
 export function buildDeepLink(payload, appUrl) {
+  if (payload.eventType === "overdue_digest") {
+    return `${appUrl}/tasks`;
+  }
   if (BULK_EVENT_TYPES.has(payload.eventType)) {
     return `${appUrl}/blogs`;
   }
@@ -189,6 +204,7 @@ export const OVERDUE_EVENT_TYPES = new Set([
 export function ctaLabelFor(eventType) {
   if (COMMENT_EVENT_TYPES.has(eventType)) return "Open thread";
   if (SUBMIT_LINK_EVENT_TYPES.has(eventType)) return "Submit link";
+  if (eventType === "overdue_digest") return "Open tasks";
   if (BULK_EVENT_TYPES.has(eventType)) return "Open blogs";
   if (typeof eventType === "string" && eventType.startsWith("social_")) {
     return "Open post";
@@ -280,15 +296,14 @@ export function canonicalizeSite(site) {
 }
 
 export function buildMessage(payload, options = {}) {
-  const appUrl = resolveAppUrl({
-    appUrl: payload?.appUrl,
-    fallbackAppUrl: options.fallbackAppUrl,
-  });
+  // Never take the link base from the payload: it would let a caller point
+  // the button anywhere.
+  const appUrl = resolveAppUrl({ fallbackAppUrl: options.fallbackAppUrl });
   const deepLink = buildDeepLink(payload, appUrl);
 
   const contentType = EVENT_CONTENT_TYPE[payload.eventType];
   const action = EVENT_ACTION[payload.eventType];
-  const assignedBy = normalizeName(payload.actorName) ?? "Team";
+  const assignedBy = escapeHeaderTitle(normalizeName(payload.actorName) ?? "Team");
   const isCommentEvent = COMMENT_EVENT_TYPES.has(payload.eventType);
   const isOverdueEvent = OVERDUE_EVENT_TYPES.has(payload.eventType);
 
@@ -318,21 +333,29 @@ export function buildMessage(payload, options = {}) {
     // Merge actor into the action line: "New comment — By Haris".
     const commentActionLine = `${actionLine} \u2014 By ${assignedBy}`;
     const commentBody = normalizeCommentBody(payload.commentBody);
-    const quotedBody = blockquoteCommentBody(commentBody);
-    const parts = [headerLine, commentActionLine, quotedBody];
+    const quotedBody = blockquoteCommentBody(
+      commentBody ? escapeHeaderTitle(commentBody) : commentBody
+    );
+    const parts = [headerLine, commentActionLine];
+    if (!payload.hideCommentBody) parts.push(quotedBody);
     if (openLine) parts.push(openLine);
     return parts.join("\n");
   }
 
-  const assignedTo = resolveAssignedTo(payload);
+  const assignedTo = escapeHeaderTitle(resolveAssignedTo(payload));
   const assignmentLine = buildAssignmentLine(assignedTo, assignedBy);
 
-  const parts = [headerLine, actionLine, assignmentLine];
+  const parts =
+    payload.eventType === "overdue_digest"
+      ? [headerLine, actionLine]
+      : [headerLine, actionLine, assignmentLine];
   if (BULK_EVENT_TYPES.has(payload.eventType)) {
     const change = normalizeTitle(payload.changeSummary);
     if (change) parts[1] = `${actionLine} \u2014 ${escapeHeaderTitle(change)}`;
     parts.push(...buildBulkItemLines(payload.itemTitles));
   }
+  const note = normalizeCommentBody(payload.note, 500);
+  if (note) parts.push(blockquoteCommentBody(escapeHeaderTitle(note)));
   if (openLine) parts.push(openLine);
   return parts.join("\n");
 }

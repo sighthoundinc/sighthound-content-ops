@@ -1,3 +1,8 @@
+import {
+  getQuietHoursPostAt,
+  isSlackAlertEnabled,
+  loadSlackSettings,
+} from "@/lib/slack-events";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export type SlackWorkflowEventType =
@@ -19,7 +24,13 @@ export type SlackWorkflowEventType =
   | "social_live_link_reminder"
   | "social_review_overdue"
   | "social_publish_overdue"
-  | "blogs_bulk_updated";
+  | "blogs_bulk_updated"
+  | "publisher_assigned"
+  | "writer_submitted"
+  | "writer_changes_requested"
+  | "publisher_review"
+  | "social_assigned"
+  | "overdue_digest";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -39,6 +50,8 @@ type EmitWorkflowSlackEventInput = {
   // blogs_bulk_updated only: the blogs changed and what changed.
   itemTitles?: string[];
   changeSummary?: string;
+  // Reviewer's reason, shown under the message.
+  note?: string | null;
 };
 
 const ROLE_LABELS = new Set([
@@ -122,10 +135,34 @@ export async function emitWorkflowSlackEvent(
       ? input.socialPostId
       : undefined;
 
-  if (!blogId && !socialPostId) {
+  const isDigest = input.eventType === "overdue_digest";
+  if (!blogId && !socialPostId && !isDigest) {
     console.warn("[emitWorkflowSlackEvent] missing content id", input.eventType);
     return;
   }
+
+  const settings = await loadSlackSettings(adminClient);
+  if (!isSlackAlertEnabled(settings, input.eventType)) {
+    return;
+  }
+
+  // Bulk and digest messages cover many items, so no per-item mute or thread.
+  const contentId =
+    isDigest || input.eventType === "blogs_bulk_updated"
+      ? undefined
+      : (socialPostId ?? blogId);
+  let threadTs: string | undefined;
+  if (contentId) {
+    // Errors (table not migrated yet) mean: not muted, no thread.
+    const { data } = await adminClient
+      .from("slack_items")
+      .select("thread_ts,muted")
+      .eq("content_id", contentId)
+      .maybeSingle();
+    if (data?.muted) return;
+    threadTs = data?.thread_ts ?? undefined;
+  }
+  const postAt = isDigest ? undefined : await getQuietHoursPostAt(adminClient, settings);
 
   const profileIds = Array.from(
     new Set(
@@ -159,7 +196,8 @@ export async function emitWorkflowSlackEvent(
   const commentBody = normalizeCommentBody(input.commentBody);
 
   try {
-    await adminClient.functions.invoke("slack-notify", {
+    const { data, error } = await adminClient.functions.invoke("slack-notify", {
+      headers: { "x-slack-notify-secret": process.env.SLACK_NOTIFY_SECRET ?? "" },
       body: {
         eventType: input.eventType,
         blogId,
@@ -169,12 +207,25 @@ export async function emitWorkflowSlackEvent(
         actorName,
         targetUserName,
         targetUserNames: targetUserNames.length > 0 ? targetUserNames : undefined,
-        appUrl: process.env.NEXT_PUBLIC_APP_URL,
         commentBody,
+        hideCommentBody: settings.comments === "short",
+        note: input.note ?? undefined,
+        threadTs,
+        postAt,
         itemTitles: input.itemTitles,
         changeSummary: input.changeSummary,
       },
     });
+    // invoke() reports HTTP failures here instead of throwing.
+    if (error) {
+      console.warn("[emitWorkflowSlackEvent] Slack notify failed", input.eventType, error.message);
+      return;
+    }
+    if (contentId && !threadTs && data?.ts) {
+      await adminClient
+        .from("slack_items")
+        .upsert({ content_id: contentId, thread_ts: data.ts }, { onConflict: "content_id" });
+    }
   } catch (error) {
     console.warn("[emitWorkflowSlackEvent] Slack notify failed (non-critical)", error);
   }

@@ -642,7 +642,9 @@ export default function ResourcesPage() {
 
           <Section id="slack-alerts" title="12) Slack alerts">
             <ul className="list-disc space-y-1 pl-5">
-              <li>Workflow updates and new comments post to <span className="font-medium">#content-ops-alerts</span>.</li>
+              <li>Alerts post to <span className="font-medium">#content-ops-alerts</span> when something is waiting on someone, when it is published, and for new comments.</li>
+              <li>On weekdays one message lists overdue work.</li>
+              <li>Admins choose the alerts and quiet hours in Settings. <em>Mute Slack</em> on a blog or social post silences that item for everyone.</li>
               <li>Each alert shows the type, site and title, what happened and who did it, with a link button such as <em>[Open blog]</em>, <em>[Open post]</em> or <em>[Submit link]</em>.</li>
               <li>A Dashboard bulk edit posts a single alert, <em>N blogs updated</em>, with what changed and the first 10 titles.</li>
             </ul>

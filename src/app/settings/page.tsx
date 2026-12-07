@@ -11,6 +11,7 @@ import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
 import { ConfirmationModal } from "@/components/confirmation-modal";
 import { ConnectedServicesForm } from "@/components/connected-services-form";
 import { NotificationPreferencesForm } from "@/components/notification-preferences-form";
+import { SlackAlertsForm } from "@/components/slack-alerts-form";
 import { useDensityPreference } from "@/hooks/useDensityPreference";
 import { DataPageHeader } from "@/components/data-page";
 import { ProtectedPage } from "@/components/protected-page";
@@ -1312,6 +1313,8 @@ function SettingsPageContent() {
               {profile ? (
                 <NotificationPreferencesForm />
               ) : null}
+
+              {isAdminUser ? <SlackAlertsForm /> : null}
 
               {isAdminUser ? (
                 <section className="rounded-lg border border-rose-200 bg-rose-50/40 p-4">

@@ -6,6 +6,7 @@ import { useAlerts } from "@/providers/alerts-provider";
 import { Button } from "@/components/button";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { UserNotificationPreferences } from "@/lib/notification-helpers";
+import { invalidateUserPreferencesCache } from "@/lib/notification-preferences-cache";
 import {
   getApiErrorMessage,
   isApiFailure,
@@ -18,64 +19,18 @@ interface NotificationPreferencesFormProps {
   onSaveSuccess?: () => void;
 }
 
-type ContentType = "blogs" | "social_posts";
-
 interface NotificationType {
   key: keyof Omit<UserNotificationPreferences, "notifications_enabled" | "user_id" | "created_at" | "updated_at">;
   label: string;
-  blogDescription: string;
-  socialPostDescription: string;
+  description: string;
 }
 
 const NOTIFICATION_TYPES: NotificationType[] = [
-  {
-    key: "task_assigned" as const,
-    label: "Task Assignment",
-    blogDescription: "When a blog is assigned to you as writer or publisher",
-    socialPostDescription: "When a social post is assigned to you for creation or review",
-  },
-  {
-    key: "stage_changed" as const,
-    label: "Stage Changes",
-    blogDescription: "When a blog moves between writing and publishing stages",
-    socialPostDescription: "When a social post progresses through review, approval, or publication stages",
-  },
-  {
-    key: "awaiting_action" as const,
-    label: "Awaiting Action",
-    blogDescription: "When a blog needs your revision or review",
-    socialPostDescription: "When a social post is awaiting your input (e.g., live links needed)",
-  },
-  {
-    key: "mention" as const,
-    label: "Mentions",
-    blogDescription: "When you're mentioned in blog comments",
-    socialPostDescription: "When you're mentioned in social post comments",
-  },
-  {
-    key: "submitted_for_review" as const,
-    label: "Submissions",
-    blogDescription: "When a blog is submitted for review",
-    socialPostDescription: "When a social post is submitted for review",
-  },
-  {
-    key: "published" as const,
-    label: "Publications",
-    blogDescription: "When a blog is published live",
-    socialPostDescription: "When a social post is published",
-  },
-  {
-    key: "assignment_changed" as const,
-    label: "Assignment Changes",
-    blogDescription: "When your assignment changes or is removed",
-    socialPostDescription: "When your assignment changes or is removed",
-  },
-];
-
-
-const CONTENT_TYPES: Array<{ id: ContentType; label: string }> = [
-  { id: "blogs", label: "Blogs" },
-  { id: "social_posts", label: "Social Posts" },
+  { key: "task_assigned", label: "Task Assignment", description: "When you assign a blog or social post" },
+  { key: "stage_changed", label: "Stage Changes", description: "When you move a blog or social post to a new stage" },
+  { key: "awaiting_action", label: "Awaiting Action", description: "When something you changed now needs a next step" },
+  { key: "submitted_for_review", label: "Submissions", description: "When you submit a blog for review" },
+  { key: "published", label: "Publications", description: "When you publish a blog" },
 ];
 
 
@@ -87,7 +42,6 @@ export function NotificationPreferencesForm({
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<ContentType>("blogs");
   const [preferences, setPreferences] = useState<UserNotificationPreferences | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
   const [allInAppChecked, setAllInAppChecked] = useState(true);
@@ -230,6 +184,8 @@ export function NotificationPreferencesForm({
         );
       }
 
+      // The server clears only its own copy; drop the browser one too.
+      invalidateUserPreferencesCache(user.id);
       setHasChanges(false);
       showSuccess("Notification preferences saved.");
       onSaveSuccess?.();
@@ -262,10 +218,10 @@ export function NotificationPreferencesForm({
   return (
     <section className="rounded-lg border border-[color:var(--sh-gray-200)] p-4">
       <h3 className="text-sm font-semibold uppercase tracking-wide text-navy-500">
-        Notification Preferences
+        In-app Notifications
       </h3>
       <p className="mt-1 text-sm text-navy-500">
-        Control which notifications you receive across the app.
+        Controls the bell in this browser. Slack alerts are set separately by an admin.
       </p>
 
       <div className="mt-6 space-y-4">
@@ -291,22 +247,6 @@ export function NotificationPreferencesForm({
         {/* Content Type Tabs */}
         {preferences.notifications_enabled && (
           <div className="space-y-3">
-            <div className="flex gap-1 border-b border-[color:var(--sh-gray-200)]">
-              {CONTENT_TYPES.map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`px-4 py-2 text-sm font-medium transition-colors ${
-                    activeTab === tab.id
-                      ? "border-b-2 border-ink text-ink"
-                      : "text-navy-500 hover:text-ink"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
             {/* Notification Types Table */}
             <div className="overflow-hidden rounded-lg border border-[color:var(--sh-gray-200)]">
               <table className="w-full">
@@ -333,12 +273,11 @@ export function NotificationPreferencesForm({
                 <tbody className="divide-y divide-[color:var(--sh-gray-200)]">
                   {NOTIFICATION_TYPES.map((notif) => {
                     const key = notif.key;
-                    const description = activeTab === "blogs" ? notif.blogDescription : notif.socialPostDescription;
                     return (
                       <tr key={key} className="hover:bg-blurple-50">
                         <td className="px-4 py-3">
                           <div className="text-sm font-medium text-ink">{notif.label}</div>
-                          <p className="mt-1 text-xs text-navy-500">{description}</p>
+                          <p className="mt-1 text-xs text-navy-500">{notif.description}</p>
                         </td>
                         <td className="px-4 py-3 text-center">
                           <input

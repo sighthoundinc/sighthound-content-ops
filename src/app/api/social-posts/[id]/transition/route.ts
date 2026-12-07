@@ -406,6 +406,7 @@ export const POST = withApiContract(async function POST(
           actorUserId: auth.context.userId,
           targetUserId: targetUserId ?? undefined,
           targetUserName: targetUserName ?? undefined,
+          note: nextStatus === "changes_requested" ? normalizedReason : undefined,
         });
       }
 

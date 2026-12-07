@@ -169,6 +169,17 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
     actorUserId: auth.context.userId,
     targetUserId: writerId ?? undefined,
   });
+  // "Created" is off by default; a writer other than the creator still needs to hear.
+  if (writerId && writerId !== auth.context.userId) {
+    await emitWorkflowSlackEvent(auth.context.adminClient, {
+      eventType: "writer_assigned",
+      blogId: createdBlog.id,
+      title: createdBlog.title,
+      site: createdBlog.site,
+      actorUserId: auth.context.userId,
+      targetUserId: writerId,
+    });
+  }
 
   return NextResponse.json({ blog: createdBlog }, { status: 201 });
 });

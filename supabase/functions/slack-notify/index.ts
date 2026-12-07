@@ -9,7 +9,7 @@ import {
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-slack-notify-secret",
 };
 
 function resolveAppUrlFromEnv() {
@@ -52,6 +52,16 @@ serve(async (request) => {
     );
   }
 
+  // Only the app server may post. The public anon key is not enough, so this is
+  // a dedicated secret; unset means nobody can post.
+  const secret = Deno.env.get("SLACK_NOTIFY_SECRET");
+  if (!secret || request.headers.get("x-slack-notify-secret") !== secret) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "content-type": "application/json" },
+    });
+  }
+
   try {
     const payload = (await request.json()) as any;
     const hasKnownEventType =
@@ -60,7 +70,7 @@ serve(async (request) => {
       !hasKnownEventType ||
       !payload?.title ||
       !payload?.site ||
-      (!payload?.blogId && !payload?.socialPostId)
+      (!payload?.blogId && !payload?.socialPostId && payload.eventType !== "overdue_digest")
     ) {
       return new Response(
         JSON.stringify({ error: "Invalid payload" }),
@@ -78,14 +88,25 @@ serve(async (request) => {
     const webhookUrl = Deno.env.get("SLACK_WEBHOOK_URL");
 
     let delivered = false;
+    let ts: string | undefined;
 
     if (botToken) {
       try {
-        await callSlackApi(botToken, "chat.postMessage", {
-          channel: marketingChannel,
-          text,
-          ...SLACK_DELIVERY_FLAGS,
-        });
+        const postAt = Number(payload.postAt) || undefined;
+        const threadTs = typeof payload.threadTs === "string" ? payload.threadTs : undefined;
+        const sent = await callSlackApi(
+          botToken,
+          postAt ? "chat.scheduleMessage" : "chat.postMessage",
+          {
+            channel: marketingChannel,
+            text,
+            ...(postAt ? { post_at: postAt } : {}),
+            // reply_broadcast keeps threaded updates visible in the channel.
+            ...(threadTs ? { thread_ts: threadTs, reply_broadcast: true } : {}),
+            ...SLACK_DELIVERY_FLAGS,
+          }
+        );
+        ts = sent.ts;
         delivered = true;
       } catch (error) {
         console.error("Could not send channel notification", error);
@@ -118,7 +139,7 @@ serve(async (request) => {
     }
 
     return new Response(
-      JSON.stringify({ success: true }),
+      JSON.stringify({ success: true, ts }),
       {
         status: 200,
         headers: { ...corsHeaders, "content-type": "application/json" },

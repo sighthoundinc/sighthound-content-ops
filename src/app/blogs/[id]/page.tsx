@@ -9,6 +9,7 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/button";
 import { ConfirmationModal } from "@/components/confirmation-modal";
 import { DataPageBreadcrumb, DataPageHeader } from "@/components/data-page";
+import { SlackMuteButton } from "@/components/slack-mute-button";
 import { LinkQuickActions } from "@/components/link-quick-actions";
 import { MarkdownComment } from "@/components/markdown-comment";
 import { PresenceBubbles } from "@/components/presence-bubbles";
@@ -1233,6 +1234,7 @@ export default function BlogDetailPage() {
                 ) : (
                   <StatusBadge status={blog.overall_status} />
                 )}
+                <SlackMuteButton contentId={blog.id} />
                 <Button
                   variant="secondary"
                   size="sm"

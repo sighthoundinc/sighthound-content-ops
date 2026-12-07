@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withApiContract } from "@/lib/api-contract";
+import { emitWorkflowSlackEvent } from "@/lib/server-slack-emitter";
 import { authenticateRequest } from "@/lib/server-permissions";
 import { getUserRoles } from "@/lib/roles";
 import {
@@ -155,6 +156,30 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
       }
 
       throw result.error;
+    }
+
+    // Assignment saves (app and MCP) bypass the workflow routes and only meet
+    // here. The row check stops a made-up record from posting to Slack.
+    if (
+      normalizedEventType === "social_post_assigned" &&
+      (body.field_name === "worker_user_id" || body.field_name === "reviewer_user_id") &&
+      body.new_value
+    ) {
+      const { data: post } = await auth.context.adminClient
+        .from("social_posts")
+        .select("title,product,worker_user_id,reviewer_user_id")
+        .eq("id", targetResolution.contentId)
+        .maybeSingle();
+      if (post && post[body.field_name as "worker_user_id" | "reviewer_user_id"] === body.new_value) {
+        await emitWorkflowSlackEvent(auth.context.adminClient, {
+          eventType: "social_assigned",
+          socialPostId: targetResolution.contentId,
+          title: post.title,
+          site: post.product ?? "general_company",
+          actorUserId: auth.context.userId,
+          targetUserId: body.new_value,
+        });
+      }
     }
 
     return NextResponse.json({ data: result.data }, { status: 201 });

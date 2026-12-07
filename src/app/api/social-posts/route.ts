@@ -128,6 +128,16 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
     actorUserId: auth.context.userId,
     targetUserId: workerUserId,
   });
+  if (workerUserId && workerUserId !== auth.context.userId) {
+    await emitWorkflowSlackEvent(auth.context.adminClient, {
+      eventType: "social_assigned",
+      socialPostId: createdRow.id,
+      title: createdRow.title || DEFAULT_SOCIAL_POST_TITLE,
+      site: createdRow.product,
+      actorUserId: auth.context.userId,
+      targetUserId: workerUserId,
+    });
+  }
 
   return NextResponse.json({ post: createdRow }, { status: 201 });
 });

@@ -49,6 +49,7 @@ import type {
   PublisherStageStatus,
   WriterStageStatus,
 } from "@/lib/types";
+import { toDateTimeLocalInput, toIsoFromDateTimeLocalInput } from "@/lib/datetime-local";
 import { formatDateInput } from "@/lib/utils";
 import { formatDateInTimezone } from "@/lib/format-date";
 import { useAuth } from "@/providers/auth-provider";
@@ -159,31 +160,6 @@ function normalizeCommentRows(rows: Array<Record<string, unknown>>) {
       author,
     } satisfies BlogCommentRecord;
   });
-}
-
-function toDateTimeLocalInput(value: string | null | undefined) {
-  if (!value) {
-    return "";
-  }
-  // Parse ISO string directly without timezone conversion
-  // ISO format: YYYY-MM-DDTHH:mm:ss.sssZ or YYYY-MM-DDTHH:mm:ss
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  if (!match) {
-    return "";
-  }
-  const [, year, month, day, hours, minutes] = match;
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-}
-
-function toIsoFromDateTimeLocalInput(value: string | null | undefined) {
-  if (!value) {
-    return null;
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return null;
-  }
-  return parsed.toISOString();
 }
 
 export default function BlogDetailPage() {
@@ -598,7 +574,12 @@ export default function BlogDetailPage() {
     if (canChangePublisherAssignment) {
       updates.publisher_id = form.publisher_id || null;
     }
-    if (canOverrideWorkflow) {
+    // Send only a real edit: re-saving the shown value would drop the stored seconds.
+    if (
+      canOverrideWorkflow &&
+      form.actual_published_at !==
+        toDateTimeLocalInput(blog.actual_published_at ?? blog.published_at)
+    ) {
       updates.actual_published_at = toIsoFromDateTimeLocalInput(form.actual_published_at);
     }
     if (canArchiveBlog) {
@@ -1583,11 +1564,13 @@ export default function BlogDetailPage() {
                             );
                           }}
                           onBlur={() => {
-                            const nextIso = toIsoFromDateTimeLocalInput(form.actual_published_at);
-                            const existingIso = blog.actual_published_at ?? blog.published_at;
-                            if ((existingIso ?? "") === (nextIso ?? "")) {
+                            const shown = toDateTimeLocalInput(
+                              blog.actual_published_at ?? blog.published_at
+                            );
+                            if (form.actual_published_at === shown) {
                               return;
                             }
+                            const nextIso = toIsoFromDateTimeLocalInput(form.actual_published_at);
                             void updateBlog({ actual_published_at: nextIso }, "Saved");
                           }}
                           className="focus-field w-full rounded-md border border-[color:var(--sh-gray-200)] px-3 py-2 text-sm"

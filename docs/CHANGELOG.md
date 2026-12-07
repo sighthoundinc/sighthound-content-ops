@@ -11,6 +11,9 @@ Newest entries first.
 - Ask AI: email addresses removed from facts; the no-model workspace answer lists waiting-on-you and overdue items; workspace answers link to the records they name.
 
 ## 2026-12-07
+### Changed — `OPERATIONS.md`, `HOW_TO_USE_APP.md`, `/resources`
+
+- Bell notifications now reach the assignee; Slack mute is admin-only and records who.
 
 ### Changed — Slack alerts (`AGENTS.md`, `OPERATIONS.md`, `SPECIFICATION.md`, `HOW_TO_USE_APP.md`)
 

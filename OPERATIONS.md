@@ -214,7 +214,8 @@ Result 2026-12-07 on production (`5f832c6`, admin account): steps 1, 2, 4 and 5 
 - Setup: `SLACK_NOTIFY_SECRET` (same value in Vercel and Supabase function secrets) and `CRON_SECRET` (Vercel). Without the first, nothing posts.
 - First rollout of the shared secret (the one exception to function-first): 1) apply `20261207120000_slack_alert_settings.sql`; 2) set `SLACK_NOTIFY_SECRET` in Vercel and Supabase, and `CRON_SECRET` in Vercel; 3) deploy the app; 4) deploy the function right away. New alert types fail between 3 and 4. A function without its secret answers 401 to everything.
 - Threads and quiet hours need `SLACK_BOT_TOKEN`; the webhook fallback posts immediately and unthreaded.
-- Alerts: Settings → Slack Channel Alerts (admin). "Mute Slack" on a blog or social post mutes it for the team; allowed for admins and the people on that item, never viewers. Who changed it is in the Vercel runtime log (`Slack alerts mute changed`).
+- Alerts: Settings → Slack Channel Alerts (admin). "Mute Slack" on a blog or social post mutes it for the team; allowed for admins and the people on that item, never viewers. Who changed it last is stored in `slack_items` (`mute_changed_by`, `mute_changed_at`) and logged (`Slack alerts mute changed`).
+- Bell: `src/lib/in-app-notify.ts` writes `user_notifications` rows; the app polls them every minute. Needs migration `20261207150000`.
 - Daily overdue digest: `vercel.json` cron, 04:00 UTC weekdays.
 
 ## 8) Common failure patterns and quick response

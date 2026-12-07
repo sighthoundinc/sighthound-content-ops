@@ -43,12 +43,21 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
   }
   const { data, error } = await auth.context.adminClient
     .from("slack_items")
-    .select("muted")
+    .select("muted,mute_changed_by")
     .eq("content_id", contentId.data)
     .maybeSingle();
   // available=false hides the control: not migrated yet, or not yours to mute.
   const available = !error && (await canMute(auth.context, contentId.data));
-  return NextResponse.json({ muted: Boolean(data?.muted), available });
+  let mutedBy: string | null = null;
+  if (data?.muted && data.mute_changed_by) {
+    const { data: profile } = await auth.context.adminClient
+      .from("profiles")
+      .select("full_name")
+      .eq("id", data.mute_changed_by)
+      .maybeSingle();
+    mutedBy = profile?.full_name ?? null;
+  }
+  return NextResponse.json({ muted: Boolean(data?.muted), mutedBy, available });
 });
 
 export const PUT = withApiContract(async function PUT(request: NextRequest) {
@@ -67,7 +76,12 @@ export const PUT = withApiContract(async function PUT(request: NextRequest) {
     );
   }
   const { error } = await auth.context.adminClient.from("slack_items").upsert(
-    { content_id: parsed.data.contentId, muted: parsed.data.muted },
+    {
+      content_id: parsed.data.contentId,
+      muted: parsed.data.muted,
+      mute_changed_by: auth.context.userId,
+      mute_changed_at: new Date().toISOString(),
+    },
     { onConflict: "content_id" }
   );
   if (error) {

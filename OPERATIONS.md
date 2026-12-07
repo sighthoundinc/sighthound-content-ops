@@ -106,7 +106,17 @@ npm run check:full
 - Canonical writing labels: `Not Started`, `Writing in Progress`, `Awaiting Writing Review`, `Needs Revision`, `Writing Approved`.
 - Canonical publishing labels: `Not Started`, `Publishing in Progress`, `Awaiting Publishing Review`, `Approved for Publishing`, `Published`.
 - Role nouns (`Writer`, `Publisher`, `Reviewer`) appear only where the label points to a specific user acting in that role.
-- Blog details preserve footer ordering: `Comments` → `Links` → `Assignment & Changes`.
+- Blog details `Jump to` order: `Details` → `Workflow` → `Comments` → `Assignment & Changes`.
+
+### Calendar rescheduling (live check)
+Use only the test blog `Test: Claude audit blog A` (`5e8a4518-3897-491d-941e-ebd6599396fa`, scheduled and target date 2026-11-15, writing in progress). Note its dates first and put them back at the end.
+1. Calendar → November 2026 → open the blog's side panel → set a later date → `Reschedule`. The confirm dialog names both dates and, for a date before today, says `That date is in the past.`
+2. Confirm. Expect `Moved to <date>.` with `Undo`, and the card on the new day. Both `scheduled_publish_date` and `target_publish_date` change.
+3. Click `Undo` while the message is showing (5 seconds; hovering pauses it). Expect `Move undone.` and both dates restored.
+4. Overwrite check: open the Calendar in a second tab, move the blog in the first tab, then try a move in the second tab. Expect `This blog changed since you loaded it. Refresh and try again. (CONFLICT)` with a `Refresh` button, and no change in the database.
+5. Move the blog back to its original date and confirm both dates in the database.
+
+Result 2026-12-07 on production (`5f832c6`, admin account): steps 1, 2, 4 and 5 passed. Undo passed when clicked within the message's lifetime (16 → 17 → back to 16 Nov). Two mouse clicks on Undo failed only because the message (then 3.6 seconds) had closed first. Follow-ups made after the run: the Undo message now stays 5 seconds, and a conflict offers `Refresh` instead of `Retry`. Drag-and-drop itself was not exercised: the browser tool's instant drag does not trigger the drag library, so the check used the side panel, which runs the same save, confirm and Undo code.
 
 ## 4) API contract integrity
 - Use canonical mutation routes for workflow transitions.

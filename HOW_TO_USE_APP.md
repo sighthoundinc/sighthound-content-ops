@@ -154,8 +154,8 @@ Inbox page basics:
 
 Rescheduling on the Calendar:
 - Drag a blog to another day, or use `Reschedule` in its side panel. A confirmation asks before anything changes, and warns when the new date is in the past.
-- After a move, the message `Moved to <date>` has an `Undo` button that puts back both the scheduled and target dates.
-- Moves save through the same checks as the blog page. If someone else changed the blog since your calendar loaded, the move is refused with `This blog changed since you loaded it. Refresh and try again.`
+- After a move, the message `Moved to <date>` has an `Undo` button that puts back both the scheduled and target dates. The message stays 5 seconds; keep the mouse over it to keep it open.
+- Moves save through the same checks as the blog page. If someone else changed the blog since your calendar loaded, the move is refused with `This blog changed since you loaded it. Refresh and try again.` Click `Refresh` in that message to reload the calendar, then move it again.
 - Published blogs keep their date: they cannot be dragged or rescheduled from the Calendar. Change the display date on the blog page instead.
 - Social posts cannot be dragged on the Calendar yet; change their scheduled date on the post.
 

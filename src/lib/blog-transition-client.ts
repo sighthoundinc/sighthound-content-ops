@@ -13,7 +13,7 @@ export async function postBlogTransition(
   accessToken: string | null | undefined,
   blogId: string,
   updates: Record<string, unknown>
-): Promise<{ blog: Record<string, unknown> } | { error: string }> {
+): Promise<{ blog: Record<string, unknown> } | { error: string; status?: number }> {
   if (!accessToken) {
     return { error: "Session expired. Refresh and try again." };
   }
@@ -30,7 +30,7 @@ export async function postBlogTransition(
   }
   const payload = await parseApiResponseJson<{ blog?: Record<string, unknown> }>(response);
   if (isApiFailure(response, payload)) {
-    return { error: getApiErrorMessage(payload, SAVE_FAILED) };
+    return { error: getApiErrorMessage(payload, SAVE_FAILED), status: response.status };
   }
   return payload.blog && typeof payload.blog === "object"
     ? { blog: payload.blog }

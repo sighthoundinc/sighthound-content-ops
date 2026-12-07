@@ -488,8 +488,9 @@ export default function ResourcesPage() {
                 blog to another day or use Reschedule in its side panel. You confirm first (with a
                 warning if the date is in the past), and the{" "}
                 <em>Moved to &lt;date&gt;</em> message has an <span className="font-medium">Undo</span>{" "}
-                button. If someone changed the blog since your calendar loaded, the move is refused
-                so their change isn&apos;t overwritten; refresh and try again. Published blogs keep
+                button (the message stays 5 seconds; hover over it to keep it open). If someone changed
+                the blog since your calendar loaded, the move is refused so their change isn&apos;t
+                overwritten; click Refresh in that message and try again. Published blogs keep
                 their date, and social posts are rescheduled on the post itself.
               </li>
               <li>

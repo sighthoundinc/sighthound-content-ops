@@ -1250,12 +1250,15 @@ export default function CalendarPage() {
     });
 
     if ("error" in result) {
+      // A conflict means this screen is out of date: retrying the same move
+      // can never succeed, so offer a reload instead.
+      const isConflict = result.status === 409;
       updateStatus(statusId, {
         type: "error",
         message: result.error,
-        actionLabel: "Retry",
+        actionLabel: isConflict ? "Refresh" : "Retry",
         onAction: () => {
-          void updateScheduledDate(blog, nextDates, options);
+          void (isConflict ? loadData() : updateScheduledDate(blog, nextDates, options));
         },
       });
       return;
@@ -1278,6 +1281,8 @@ export default function CalendarPage() {
         : `Moved to ${
             nextDates.scheduled ? formatCalendarDateLabel(nextDates.scheduled) : "Unscheduled"
           }.`,
+      // Longest a message may stay, so there is time to reach Undo.
+      durationMs: 5000,
       ...(options.isUndo
         ? {}
         : {

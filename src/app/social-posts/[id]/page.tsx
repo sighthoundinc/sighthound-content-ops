@@ -51,7 +51,7 @@ import {
   formatActivityEventTitle,
 } from "@/lib/activity-history-format";
 import { getUserRoles, isViewOnly } from "@/lib/roles";
-import { normalizeRolePermissionRows, resolvePermissionsForRoles } from "@/lib/permissions";
+import { normalizeRolePermissionRows, resolvePermissionsForRoles, canReviewSocialPosts } from "@/lib/permissions";
 import {
   CHANGE_REQUEST_CATEGORY_OPTIONS,
   CHANGE_REQUEST_CHECKLIST_OPTIONS,
@@ -467,7 +467,7 @@ export default function SocialPostEditorPage() {
     return post.status === "draft" || post.status === "changes_requested";
   }, [isAdmin, post, viewOnly]);
   const [availableUsers, setAvailableUsers] = useState<
-    Array<{ id: string; full_name: string; email: string }>
+    Array<{ id: string; full_name: string; email: string; canReview: boolean }>
   >([]);
   const [editingAssignment, setEditingAssignment] = useState(false);
   const [editAssignedToUserId, setEditAssignedToUserId] = useState<string | null>(null);
@@ -598,16 +598,20 @@ export default function SocialPostEditorPage() {
   useEffect(() => {
     const loadUsers = async () => {
       const supabase = getSupabaseBrowserClient();
-      const { data, error: usersError } = await supabase
-        .from("profiles")
-        .select("id,full_name,email")
-        .order("full_name", { ascending: true });
+      const [{ data, error: usersError }, { data: permissionRows }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("id,full_name,email,role,user_roles,is_active")
+          .order("full_name", { ascending: true }),
+        supabase.from("role_permissions").select("role,permission_key,enabled"),
+      ]);
       if (!usersError && data) {
         setAvailableUsers(
           data.map((row) => ({
             id: String(row.id ?? ""),
             full_name: String(row.full_name ?? ""),
             email: String(row.email ?? ""),
+            canReview: canReviewSocialPosts(row as ProfileRecord, permissionRows),
           }))
         );
       }
@@ -2441,7 +2445,7 @@ export default function SocialPostEditorPage() {
                           className="focus-field w-full rounded-md border border-[color:var(--sh-gray-200)] px-3 py-2 text-sm"
                         >
                           <option value="">— Select reviewer —</option>
-                          {availableUsers.map((u) => (
+                          {availableUsers.filter((u) => u.canReview || u.id === editReviewerUserId).map((u) => (
                             <option key={u.id} value={u.id}>
                               {u.full_name}
                             </option>

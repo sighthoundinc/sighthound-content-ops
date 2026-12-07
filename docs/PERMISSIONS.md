@@ -180,11 +180,15 @@ Type: **toggle** = editable per role in Settings → Permissions; **locked** = a
 5. Write the migration as an additive, re-runnable file. Migrations are applied by hand in the Supabase SQL editor; `supabase db push` is not used.
 6. Add or extend a Jest test (`tests/blog-stage-rules.test.ts`, `tests/viewer-role.test.ts`) and update this file and the user manual if users will notice.
 
+## Deactivated accounts
+
+Setting a user inactive (`/api/users/profile`) blocks sign-in (Supabase ban), hands their open work to the admin who did it, and the restrictive "Deactivated ..." policies plus `public.is_deactivated()` cut database access for any session still open. A new table with row-level security needs the same policy.
+
 ## Known gaps
 
-- Reviewer pickers on social posts are not filtered by `review_social_post`; an ineligible choice is rejected with an error on create.
-- Ask AI does not accept the viewer role.
-- The SQL lists (`permission_keys()`, `default_role_permissions()`) still contain the removed keys. They are harmless there but are not the source of truth.
+- A writer or publisher can assign themselves to a blog from a direct database call, and any non-viewer can change a blog's document or live link that way.
+- Social post brief fields are locked in the database only in Ready to Publish and Awaiting Live Link; after creative approval or publishing the screen locks them but the database does not.
+- The SQL lists (`permission_keys()`, `default_role_permissions()`) still contain removed keys. They are harmless there but are not the source of truth.
 - Legacy key aliases (`LEGACY_PERMISSION_KEYS`) are still resolved for old stored rows.
 
 ## See also

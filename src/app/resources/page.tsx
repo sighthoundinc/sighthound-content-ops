@@ -239,7 +239,7 @@ export default function ResourcesPage() {
               <li>Admins can step in on any stage when work is stuck.</li>
             </ul>
             <p>
-              When someone becomes a Viewer, their unfinished blogs and active social posts move to the admin who made the change, who can then reassign them. Need a different role or a reassignment? Ask an admin.
+              When someone becomes a Viewer, their unfinished blogs and active social posts move to the admin who made the change, who can then reassign them. An account set to inactive can no longer sign in, and its open work moves the same way. Need a different role or a reassignment? Ask an admin.
             </p>
           </Section>
 

@@ -76,6 +76,12 @@ export const PATCH = withApiContract(async function PATCH(request: NextRequest) 
         { status: 400 }
       );
     }
+    if (parsed.data.isActive === false && isSelfUpdate) {
+      return NextResponse.json(
+        { error: "You cannot deactivate yourself." },
+        { status: 400 }
+      );
+    }
     if (parsed.data.isActive !== undefined && !canManageUsers) {
       return NextResponse.json(
         { error: "Only admins can edit user activation state." },
@@ -148,6 +154,17 @@ export const PATCH = withApiContract(async function PATCH(request: NextRequest) 
       return NextResponse.json({ error: "No valid updates provided." }, { status: 400 });
     }
 
+    let activationChanged = false;
+    if (profileUpdates.is_active !== undefined) {
+      const { data: before } = await adminClient
+        .from("profiles")
+        .select("is_active")
+        .eq("id", targetUserId)
+        .maybeSingle();
+      activationChanged = before?.is_active !== profileUpdates.is_active;
+    }
+    const deactivates = activationChanged && profileUpdates.is_active === false;
+
     const { data: updatedProfile, error: updateError } = await adminClient
       .from("profiles")
       .update(profileUpdates)
@@ -160,9 +177,21 @@ export const PATCH = withApiContract(async function PATCH(request: NextRequest) 
       return NextResponse.json({ error: "Failed to update profile. Please try again." }, { status: 400 });
     }
 
-    // A viewer can no longer move work forward, so hand their open work to the
-    // admin making the change. That admin can reassign it afterwards.
-    if (becomesViewer) {
+    // Block sign-in for a deactivated account; reactivating lifts the block.
+    let banFailed = false;
+    if (activationChanged) {
+      const { error: banError } = await adminClient.auth.admin.updateUserById(targetUserId, {
+        ban_duration: deactivates ? "876000h" : "none",
+      });
+      if (banError) {
+        console.error("Failed to update sign-in block:", banError);
+        banFailed = true;
+      }
+    }
+
+    // A viewer or deactivated user can no longer move work forward, so hand their
+    // open work to the admin making the change. That admin can reassign it.
+    if (becomesViewer || deactivates) {
       const handoffs = await Promise.all([
         adminClient.from("blogs").update({ writer_id: context.userId })
           .eq("writer_id", targetUserId).neq("writer_status", "completed"),
@@ -175,15 +204,20 @@ export const PATCH = withApiContract(async function PATCH(request: NextRequest) 
       ]);
       const handoffError = handoffs.find((result) => result.error)?.error;
       if (handoffError) {
-        console.error("Viewer handoff failed:", handoffError);
+        console.error("Handoff failed:", handoffError);
         return NextResponse.json({
           profile: updatedProfile,
-          warning: "Role updated, but some open work could not be reassigned. Reassign it manually.",
+          warning: "Saved, but some open work could not be reassigned. Reassign it manually.",
         });
       }
     }
 
-    return NextResponse.json({ profile: updatedProfile });
+    return NextResponse.json({
+      profile: updatedProfile,
+      ...(banFailed
+        ? { warning: "Saved, but the sign-in setting could not be updated. Try again." }
+        : {}),
+    });
   } catch (error) {
     console.error(error);
     return NextResponse.json({ error: "Unexpected server error" }, { status: 500 });

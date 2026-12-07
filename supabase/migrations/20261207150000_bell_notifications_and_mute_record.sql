@@ -19,3 +19,9 @@ create policy "read own notifications" on public.user_notifications
 alter table public.slack_items add column if not exists mute_changed_by uuid
   references public.profiles (id) on delete set null;
 alter table public.slack_items add column if not exists mute_changed_at timestamptz;
+
+-- Same lock as 20261207130000, for a table created after it ran.
+drop policy if exists "Deactivated users have no access" on public.user_notifications;
+create policy "Deactivated users have no access" on public.user_notifications
+  as restrictive for all to authenticated
+  using (not public.is_deactivated()) with check (not public.is_deactivated());

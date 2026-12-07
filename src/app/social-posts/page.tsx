@@ -72,6 +72,7 @@ import {
 } from "@/lib/status";
 import { canUserActOnStatus, isExecutionStage } from "@/lib/social-post-workflow";
 import { socialPostStatusChangedNotification } from "@/lib/notification-helpers";
+import { canReviewSocialPosts } from "@/lib/permissions";
 import { getUserRoles, isViewOnly } from "@/lib/roles";
 import {
   CHANGE_REQUEST_CATEGORY_OPTIONS,
@@ -728,7 +729,7 @@ function SocialPostsPageContent() {
   const [isCreateBlogSearchLoading, setIsCreateBlogSearchLoading] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [availableUsers, setAvailableUsers] = useState<
-    Array<{ id: string; full_name: string; email: string }>
+    Array<{ id: string; full_name: string; email: string; canReview: boolean }>
   >([]);
 
   const [panelForm, setPanelForm] = useState<SocialPostFormState | null>(null);
@@ -966,10 +967,13 @@ function SocialPostsPageContent() {
 
     const loadAvailableUsers = async () => {
       const supabase = getSupabaseBrowserClient();
-      const { data, error: usersError } = await supabase
-        .from("profiles")
-        .select("id,full_name,email")
-        .order("full_name", { ascending: true });
+      const [{ data, error: usersError }, { data: permissionRows }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("id,full_name,email,role,user_roles,is_active")
+          .order("full_name", { ascending: true }),
+        supabase.from("role_permissions").select("role,permission_key,enabled"),
+      ]);
       if (usersError) {
         console.error("Failed to load users:", usersError);
         showError("Couldn't load users. Please try again.");
@@ -980,6 +984,7 @@ function SocialPostsPageContent() {
           id: String(row.id ?? ""),
           full_name: String(row.full_name ?? ""),
           email: String(row.email ?? ""),
+          canReview: canReviewSocialPosts(row as ProfileRecord, permissionRows),
         }))
       );
     };
@@ -4105,7 +4110,7 @@ function SocialPostsPageContent() {
                       className="focus-field w-full rounded-md border border-[color:var(--sh-gray-200)] px-3 py-2 text-sm"
                     >
                       <option value="">— Select reviewer —</option>
-                      {availableUsers.map((u) => (
+                      {availableUsers.filter((u) => u.canReview || u.id === newReviewerUserId).map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.full_name}
                         </option>

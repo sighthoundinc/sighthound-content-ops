@@ -47,14 +47,21 @@ export function LoginForm() {
     showError(error);
   }, [error, showError]);
 
-  // Supabase reports a failed Google/Slack sign-in (for example an account
-  // outside @sighthound.com) by returning here with `?error=`.
-  const oauthFailed = searchParams.get("error") !== null;
+  // Supabase reports a failed Google/Slack sign-in by returning here with
+  // `?error=`. The domain trigger on auth.users surfaces as "Database error
+  // saving new user".
+  const oauthError = searchParams.get("error");
+  const oauthDetail = searchParams.get("error_description") ?? "";
   useEffect(() => {
-    if (oauthFailed) {
-      setError("Sign-in could not be completed. Use your @sighthound.com account.");
+    if (oauthError === null) return;
+    if (oauthError === "access_denied") {
+      setError("Sign-in was cancelled.");
+    } else if (/database error saving new user/i.test(oauthDetail)) {
+      setError("Sign-in failed. Use your @sighthound.com account.");
+    } else {
+      setError("Sign-in could not be completed. Please try again.");
     }
-  }, [oauthFailed]);
+  }, [oauthError, oauthDetail]);
 
   // Session-watching redirect. Covers paths where the session is established
   // client-side AFTER the page is already rendered — primarily the OAuth

@@ -44,3 +44,14 @@ describe("view-only requests", () => {
     expect(isViewOnlyRequestAllowed("DELETE", "/api/users/profile/x")).toBe(false);
   });
 });
+
+describe("reviewer picker eligibility", () => {
+  it("offers editors and admins, never writers or inactive accounts", () => {
+    const { canReviewSocialPosts } = jest.requireActual("@/lib/permissions");
+    const user = (role: string, is_active = true) => ({ role, user_roles: [role], is_active });
+    expect(canReviewSocialPosts(user("editor"), [])).toBe(true);
+    expect(canReviewSocialPosts(user("admin"), [])).toBe(true);
+    expect(canReviewSocialPosts(user("writer"), [])).toBe(false);
+    expect(canReviewSocialPosts(user("editor", false), [])).toBe(false);
+  });
+});

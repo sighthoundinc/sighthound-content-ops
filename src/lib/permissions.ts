@@ -1,3 +1,4 @@
+import { getUserRoles } from "@/lib/roles";
 import type {
   AppPermissionKey,
   AppRole,
@@ -958,4 +959,18 @@ export function canAdvancePublisherStatus(blog: BlogRecord): {
     };
   }
   return { allowed: true };
+}
+
+// For reviewer pickers: mirrors the server's reviewer eligibility check.
+export function canReviewSocialPosts(
+  profile: { role: AppRole; user_roles: AppRole[] | null; is_active?: boolean },
+  rolePermissionRows: unknown
+) {
+  return (
+    profile.is_active !== false &&
+    resolvePermissionsForRoles(
+      getUserRoles(profile),
+      normalizeRolePermissionRows(rolePermissionRows)
+    ).includes("review_social_post")
+  );
 }

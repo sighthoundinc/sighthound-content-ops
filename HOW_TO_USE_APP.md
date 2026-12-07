@@ -63,6 +63,8 @@ Rules that apply to everyone:
 
 When someone becomes a Viewer, their unfinished blogs and active social posts move to the admin who made the change, who can then reassign them.
 
+When an account is set to inactive, it can no longer sign in, and its open work moves the same way.
+
 Need a different role or a reassignment? Ask an admin.
 
 ## 3) Social post pipeline

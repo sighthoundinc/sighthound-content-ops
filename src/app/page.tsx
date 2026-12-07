@@ -98,15 +98,23 @@ export default async function HomePage() {
           </div>
         )}
 
+        {bucketGroups.length > 0 ? (
+        <div className="mt-6 flex flex-wrap gap-6">
         {bucketGroups.map((group) => (
-          <section key={group.id} className="mt-6" aria-labelledby={`home-buckets-${group.id}`}>
+          <section
+            key={group.id}
+            className="min-w-0"
+            // Groups sit side by side and share the row by tile count.
+            style={{ flex: `${group.buckets.length} 1 ${group.buckets.length * 15}rem` }}
+            aria-labelledby={`home-buckets-${group.id}`}
+          >
             <h2
               id={`home-buckets-${group.id}`}
               className="text-xs font-semibold uppercase tracking-wide text-navy-500"
             >
               {group.heading}
             </h2>
-          <div className="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
             {group.buckets.map((bucket) => (
               <HomeBucketLink
                 key={bucket.id}
@@ -146,6 +154,8 @@ export default async function HomePage() {
           </div>
           </section>
         ))}
+        </div>
+        ) : null}
 
         {hasSnapshotItems && (
           <section className="mt-6 rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-5 shadow-brand-xs sm:p-6">

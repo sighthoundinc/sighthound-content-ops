@@ -57,6 +57,7 @@ import {
 import { recordAskAIEvent } from "@/app/api/ai/utils/telemetry";
 import {
   buildDeterministicWorkspaceAnswer,
+  buildWorkspaceItemLinks,
   buildWorkspaceSnapshot,
 } from "@/app/api/ai/utils/multi-entity-context";
 import {
@@ -791,6 +792,9 @@ async function handleWorkspaceRequest(
   const responseSource: "deterministic" | "gemini" =
     gemini && !gemini.validatorFailed ? "gemini" : "deterministic";
 
+  // Records named in the answer; the page links are the fallback when none are.
+  const itemLinks = buildWorkspaceItemLinks(answer, snapshot.items);
+
   const apiResponse: AskAIResponse = {
     success: true,
     data: {
@@ -817,7 +821,11 @@ async function handleWorkspaceRequest(
               return code ? describeGeminiFailure(code) : undefined;
             })()
           : undefined,
-      links: gemini?.links?.length ? gemini.links : safeLinks,
+      links: itemLinks.length
+        ? itemLinks
+        : gemini?.links?.length
+          ? gemini.links
+          : safeLinks,
       assignee: null,
       rateLimit: { remaining: rateLimitRemaining },
     },

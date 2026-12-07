@@ -6,6 +6,12 @@ Newest entries first.
 
 ## 2026-12-07
 
+### Changed — `AGENTS.md`, `SPECIFICATION.md`, `HOW_TO_USE_APP.md`
+
+- Ask AI: email addresses removed from facts; the no-model workspace answer lists waiting-on-you and overdue items; workspace answers link to the records they name.
+
+## 2026-12-07
+
 ### Changed — Slack alerts (`AGENTS.md`, `OPERATIONS.md`, `SPECIFICATION.md`, `HOW_TO_USE_APP.md`)
 
 - New alert defaults, admin Slack settings, per-item mute, threads, quiet hours, weekday overdue digest; `slack-notify` now needs a shared secret. The reminder and overdue-check routes were removed.

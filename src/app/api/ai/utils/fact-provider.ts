@@ -56,11 +56,9 @@ export interface BlogFacts {
   site?: string;
   slug?: string;
   writerName?: string;
-  writerEmail?: string;
   /** True when writer_id is present but the profile row wasn't readable (RLS). */
   writerUnavailable?: boolean;
   publisherName?: string;
-  publisherEmail?: string;
   publisherUnavailable?: boolean;
   googleDocUrl?: string;
   liveUrl?: string;
@@ -128,7 +126,7 @@ export interface IdeaFacts {
 export type FactContext = BlogFacts | SocialPostFacts | IdeaFacts | null;
 
 type ProfileJoin =
-  | { id: string | null; full_name: string | null; email: string | null }
+  | { id: string | null; full_name: string | null }
   | null;
 
 type BlogFactsRow = {
@@ -155,11 +153,8 @@ type BlogFactsRow = {
 
 function profileDisplayName(profile: ProfileJoin): string | undefined {
   if (!profile) return undefined;
-  const full = profile.full_name?.trim();
-  if (full) return full;
-  const email = profile.email?.trim();
-  if (email) return email;
-  return undefined;
+  // Never fall back to the email address: facts are sent to the model.
+  return profile.full_name?.trim() || "a teammate with no name on their profile";
 }
 
 /**
@@ -222,7 +217,7 @@ async function fetchBlogComments(
     // Most recent first, capped. RLS filters to readers of this blog.
     const { data, error, count } = await supabase
       .from("blog_comments")
-      .select("comment, created_at, author:created_by(id,full_name,email)", {
+      .select("comment, created_at, author:created_by(id,full_name)", {
         count: "exact",
       })
       .eq("blog_id", blogId)
@@ -251,7 +246,7 @@ async function fetchSocialPostComments(
   try {
     const { data, error, count } = await supabase
       .from("social_post_comments")
-      .select("comment, created_at, author:user_id(id,full_name,email)", {
+      .select("comment, created_at, author:user_id(id,full_name)", {
         count: "exact",
       })
       .eq("social_post_id", postId)
@@ -311,7 +306,7 @@ async function fetchBlogActivity(
     const { data, error } = await supabase
       .from("blog_assignment_history")
       .select(
-        "event_type, field_name, old_value, new_value, changed_at, actor:changed_by(id,full_name,email)"
+        "event_type, field_name, old_value, new_value, changed_at, actor:changed_by(id,full_name)"
       )
       .eq("blog_id", blogId)
       .order("changed_at", { ascending: false })
@@ -337,7 +332,7 @@ async function fetchSocialPostActivity(
     const { data, error } = await supabase
       .from("social_post_activity_history")
       .select(
-        "event_type, field_name, old_value, new_value, changed_at, actor:changed_by(id,full_name,email)"
+        "event_type, field_name, old_value, new_value, changed_at, actor:changed_by(id,full_name)"
       )
       .eq("social_post_id", postId)
       .order("changed_at", { ascending: false })
@@ -495,10 +490,8 @@ export async function fetchBlogFacts(
     site: row.site ?? undefined,
     slug: row.slug ?? undefined,
     writerName: profileDisplayName(row.writer),
-    writerEmail: row.writer?.email ?? undefined,
     writerUnavailable: isProfileClippedByRls(row.writer_id, row.writer),
     publisherName: profileDisplayName(row.publisher),
-    publisherEmail: row.publisher?.email ?? undefined,
     publisherUnavailable: isProfileClippedByRls(row.publisher_id, row.publisher),
     googleDocUrl: row.google_doc_url ?? undefined,
     liveUrl,
@@ -551,9 +544,9 @@ const SOCIAL_FACTS_SELECT_WITH_OWNERSHIP = `
   id, title, type, status, product, canva_url, canva_page, caption,
   platforms, scheduled_date, created_at, updated_at, created_by,
   worker_user_id, reviewer_user_id, assigned_to_user_id, associated_blog_id,
-  creator:created_by(id,full_name,email),
-  reviewer:reviewer_user_id(id,full_name,email),
-  assignedTo:assigned_to_user_id(id,full_name,email),
+  creator:created_by(id,full_name),
+  reviewer:reviewer_user_id(id,full_name),
+  assignedTo:assigned_to_user_id(id,full_name),
   associated_blog:associated_blog_id(id,title,site)
 `;
 
@@ -561,8 +554,8 @@ const SOCIAL_FACTS_SELECT_LEGACY = `
   id, title, type, status, product, canva_url, canva_page, caption,
   platforms, scheduled_date, created_at, updated_at, created_by,
   worker_user_id, reviewer_user_id, associated_blog_id,
-  creator:created_by(id,full_name,email),
-  reviewer:reviewer_user_id(id,full_name,email),
+  creator:created_by(id,full_name),
+  reviewer:reviewer_user_id(id,full_name),
   associated_blog:associated_blog_id(id,title,site)
 `;
 
@@ -685,7 +678,7 @@ export async function fetchIdeaFacts(
   const { data, error } = await supabase
     .from("blog_ideas")
     .select(
-      "id,title,site,description,created_at,created_by,is_converted,converted_blog_id,creator:created_by(id,full_name,email)"
+      "id,title,site,description,created_at,created_by,is_converted,converted_blog_id,creator:created_by(id,full_name)"
     )
     .eq("id", ideaId)
     .maybeSingle();

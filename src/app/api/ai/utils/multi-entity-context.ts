@@ -25,6 +25,7 @@ import type {
 } from "@/lib/types";
 import { CANONICAL_STATUS_LABELS } from "./canonical-labels";
 import { todayInTimezone } from "./gemini-client";
+import type { AskAISafeLink } from "./safe-links";
 
 export interface WorkspaceItem {
   kind: "blog" | "social_post";
@@ -248,25 +249,77 @@ export async function buildWorkspaceSnapshot(
   });
 }
 
-/** One-line summary used when the AI model is unavailable. It ignores the question. */
-export function buildDeterministicWorkspaceAnswer(snapshot: {
-  blogsCount: number;
-  socialCount: number;
-  overdueCount: number;
-  mineCount: number;
-  awaitingMeCount: number;
-}): string {
+const FALLBACK_LIST_LIMIT = 5;
+const MAX_ITEM_LINKS = 6;
+
+/**
+ * Used when the AI model is unavailable. It ignores the question, so it lists
+ * what most questions are after: the caller's next moves and what is overdue.
+ */
+export function buildDeterministicWorkspaceAnswer(snapshot: WorkspaceSnapshot): string {
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  const parts = [
+  const summary = [
     `The team has ${plural(snapshot.blogsCount, "blog")} and ${plural(snapshot.socialCount, "social post")} open.`,
     snapshot.mineCount > 0
       ? `You’re on ${plural(snapshot.mineCount, "item")}, and ${snapshot.awaitingMeCount} ${snapshot.awaitingMeCount === 1 ? "is" : "are"} waiting on you.`
       : "None of them are assigned to you.",
   ];
   if (snapshot.overdueCount > 0) {
-    parts.push(
+    summary.push(
       `${snapshot.overdueCount} ${snapshot.overdueCount === 1 ? "is" : "are"} past the scheduled date.`
     );
   }
-  return parts.join(" ");
+
+  const lines = [summary.join(" ")];
+  const section = (heading: string, items: WorkspaceItem[], total: number) => {
+    if (items.length === 0) return;
+    lines.push("", heading);
+    for (const item of items.slice(0, FALLBACK_LIST_LIMIT)) {
+      const who = item.awaitingMe || !item.waitingOn ? "" : `, with ${item.waitingOn}`;
+      lines.push(`- ${item.title} (${item.stage}${who})`);
+    }
+    const more = total - Math.min(items.length, FALLBACK_LIST_LIMIT);
+    if (more > 0) lines.push(`- and ${more} more`);
+  };
+
+  section(
+    "Waiting on you:",
+    snapshot.items.filter((item) => item.awaitingMe),
+    snapshot.awaitingMeCount
+  );
+  // Overdue items already listed above aren't repeated.
+  const overdue = snapshot.items.filter((item) => item.overdue && !item.awaitingMe);
+  section(
+    snapshot.items.some((item) => item.overdue && item.awaitingMe) ? "Also overdue:" : "Overdue:",
+    overdue,
+    overdue.length
+  );
+  return lines.join("\n");
+}
+
+/**
+ * Links to the records an answer names, in the order it names them. Matched on
+ * the server by title, so record ids never go to the model.
+ */
+export function buildWorkspaceItemLinks(
+  answer: string,
+  items: WorkspaceItem[]
+): AskAISafeLink[] {
+  const text = answer.toLowerCase();
+  return items
+    .map((item) => ({ item, at: text.indexOf(item.title.trim().toLowerCase()) }))
+    // Very short titles would match ordinary words.
+    .filter(({ item, at }) => at >= 0 && item.title.trim().length >= 6)
+    .sort((a, b) => a.at - b.at)
+    .slice(0, MAX_ITEM_LINKS)
+    .map(({ item }) => {
+      const isBlog = item.kind === "blog";
+      const label = `${isBlog ? "Blog" : "Post"}: ${item.title.trim()}`;
+      return {
+        key: `${item.kind}_${item.id}`,
+        label: label.length > 60 ? `${label.slice(0, 59)}…` : label,
+        href: `${isBlog ? "/blogs" : "/social-posts"}/${item.id}`,
+        kind: "internal" as const,
+      };
+    });
 }

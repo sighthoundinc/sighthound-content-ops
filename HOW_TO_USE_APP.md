@@ -257,6 +257,7 @@ Ask AI lives on blog, social post, and idea detail pages, and on Dashboard, Task
   - `What’s waiting on me right now?`
   - `What is late across the team?`
   - `What is Ali working on?`
+- Dashboard, Tasks and Calendar answers include links to the blogs and posts they name.
 - If a fact isn’t on record (or RLS hides it from you), Ask AI says so instead of inventing an answer.
 - If the AI model is unavailable, the panel says so and shows a basic rule-based view of the record instead; that view may not answer your exact question.
 

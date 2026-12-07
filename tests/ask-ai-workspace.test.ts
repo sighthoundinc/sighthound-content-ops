@@ -1,5 +1,6 @@
 import {
   buildDeterministicWorkspaceAnswer,
+  buildWorkspaceItemLinks,
   summariseWorkspace,
   type WorkspaceBlogRow,
   type WorkspaceSocialRow,
@@ -118,9 +119,37 @@ describe("Ask AI workspace snapshot", () => {
     expect(snapshot.socialCount).toBe(45);
   });
 
-  it("gives an honest one-line fallback for someone with no items", () => {
+  it("falls back to a summary plus what is waiting on the caller and what is overdue", () => {
+    const snapshot = run(
+      [blog({ id: "b1", title: "My publish", writer_status: "completed", publisher_status: "in_progress" })],
+      [post({ id: "s1", title: "Late review", scheduled_date: "2026-11-30" })]
+    );
+    expect(buildDeterministicWorkspaceAnswer(snapshot)).toBe(
+      [
+        "The team has 1 blog and 1 social post open. You’re on 1 item, and 1 is waiting on you. 1 is past the scheduled date.",
+        "",
+        "Waiting on you:",
+        "- My publish (Publishing: In Progress)",
+        "",
+        "Overdue:",
+        "- Late review (In Review, with Sara Malik)",
+      ].join("\n")
+    );
+  });
+
+  it("says nothing is the caller's when nothing is, with no empty sections", () => {
+    const answer = buildDeterministicWorkspaceAnswer(run([], [post({})]));
+    expect(answer).toBe("The team has 0 blogs and 1 social post open. None of them are assigned to you.");
+  });
+
+  it("links only the records an answer names, in the order named", () => {
+    const { items } = run(
+      [blog({ id: "b1", title: "Parking buyer guide" })],
+      [post({ id: "s1", title: "Launch carousel" }), post({ id: "s2", title: "Recap reel" })]
+    );
     expect(
-      buildDeterministicWorkspaceAnswer({ blogsCount: 12, socialCount: 5, overdueCount: 3, mineCount: 0, awaitingMeCount: 0 })
-    ).toBe("The team has 12 blogs and 5 social posts open. None of them are assigned to you. 3 are past the scheduled date.");
+      buildWorkspaceItemLinks("The launch carousel is late, then Parking buyer guide.", items).map((l) => l.href)
+    ).toEqual(["/social-posts/s1", "/blogs/b1"]);
+    expect(buildWorkspaceItemLinks("Nothing is late.", items)).toEqual([]);
   });
 });

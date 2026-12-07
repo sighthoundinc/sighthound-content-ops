@@ -44,7 +44,6 @@ import { Button } from "@/components/button";
 import { WorkflowStageBadge } from "@/components/status-badge";
 import { TablePaginationControls, TableRowLimitSelect } from "@/components/table-controls";
 import {
-  BLOG_SELECT_WITH_DATES,
   BLOG_SELECT_WITH_DATES_WITH_RELATIONS,
   getBlogScheduledDate,
   normalizeBlogRows,
@@ -83,6 +82,7 @@ import { formatDateOnly, toTitleCase } from "@/lib/utils";
 import { exportToICS, exportToCSV, type CalendarExportItem } from "@/lib/calendar-export";
 import { useAuth } from "@/providers/auth-provider";
 import { useAlerts } from "@/providers/alerts-provider";
+import { postBlogTransition } from "@/lib/blog-transition-client";
 
 type CalendarMode = "month" | "week" | "stream";
 type CalendarViewScope = "mine" | "all";
@@ -452,7 +452,7 @@ function CalendarSocialEventCard({
 }
 
 export default function CalendarPage() {
-  const { hasPermission, profile, user } = useAuth();
+  const { hasPermission, profile, session, user } = useAuth();
   const { showSaving, showError, updateAlert: updateStatus, showSuccess } = useAlerts();
   const permissionContract = useMemo(
     () => createUiPermissionContract(hasPermission),
@@ -1231,45 +1231,61 @@ export default function CalendarPage() {
   }, [dragOverDateKey, draggingBlog]);
 
 
-  const updateScheduledDate = async (blogId: string, scheduledDate: string) => {
+  // Saves through the shared blog route, so the same permission and
+  // "changed since you loaded it" checks apply as on every other screen.
+  const updateScheduledDate = async (
+    blog: BlogRecord,
+    nextDates: { scheduled: string | null; target: string | null },
+    options: { isUndo?: boolean } = {}
+  ) => {
     if (!canDragCalendarBlogs) {
       showError("You do not have permission to move publish dates on the calendar.");
       return;
     }
-    const statusId = showSaving("Saving changes…");
-    const supabase = getSupabaseBrowserClient();
-    const { data, error: updateError } = await supabase
-      .from("blogs")
-      .update({
-        scheduled_publish_date: scheduledDate,
-        target_publish_date: scheduledDate,
-      })
-      .eq("id", blogId)
-      .select(BLOG_SELECT_WITH_DATES)
-      .single();
+    const statusId = showSaving(options.isUndo ? "Undoing…" : "Saving changes…");
+    const result = await postBlogTransition(session?.access_token, blog.id, {
+      scheduled_publish_date: nextDates.scheduled,
+      target_publish_date: nextDates.target,
+      expected_updated_at: blog.updated_at,
+    });
 
-    if (updateError) {
+    if ("error" in result) {
       updateStatus(statusId, {
         type: "error",
-        message: "We couldn't save your update.",
+        message: result.error,
         actionLabel: "Retry",
         onAction: () => {
-          void updateScheduledDate(blogId, scheduledDate);
+          void updateScheduledDate(blog, nextDates, options);
         },
       });
       return;
     }
 
+    const savedBlog = normalizeBlogRows([
+      { ...blog, ...result.blog } as Record<string, unknown>,
+    ])[0] as BlogRecord;
     setBlogs((previous) =>
-      normalizeBlogRows(
-        previous.map((blog) =>
-          blog.id === blogId ? ({ ...blog, ...data } as Record<string, unknown>) : blog
-        ) as Array<Record<string, unknown>>
-      ) as BlogRecord[]
+      previous.map((candidate) => (candidate.id === blog.id ? savedBlog : candidate))
     );
+    const previousDates = {
+      scheduled: blog.scheduled_publish_date ?? null,
+      target: blog.target_publish_date ?? null,
+    };
     updateStatus(statusId, {
       type: "success",
-      message: "Status updated.",
+      message: options.isUndo
+        ? "Move undone."
+        : `Moved to ${
+            nextDates.scheduled ? formatCalendarDateLabel(nextDates.scheduled) : "Unscheduled"
+          }.`,
+      ...(options.isUndo
+        ? {}
+        : {
+            actionLabel: "Undo",
+            onAction: () => {
+              void updateScheduledDate(savedBlog, previousDates, { isUndo: true });
+            },
+          }),
       notification: {
         icon: "calendar",
         message: "Calendar event rescheduled",
@@ -1348,6 +1364,10 @@ export default function CalendarPage() {
       setError("You do not have permission to reschedule calendar items.");
       return;
     }
+    if (activeBlog.overall_status === "published") {
+      setError("Published blogs keep their date. Change the display date on the blog page instead.");
+      return;
+    }
     const currentDate = getBlogScheduledDate(activeBlog);
     const normalized = panelRescheduleDate.trim();
     if (!normalized) {
@@ -1373,7 +1393,12 @@ export default function CalendarPage() {
     }
     const { blogId, toDateKey } = pendingReschedule;
     setPendingReschedule(null);
-    await updateScheduledDate(blogId, toDateKey);
+    const blog = blogs.find((candidate) => candidate.id === blogId);
+    if (!blog) {
+      showError("This blog is no longer on the calendar. Refresh and try again.");
+      return;
+    }
+    await updateScheduledDate(blog, { scheduled: toDateKey, target: toDateKey });
   };
   const activeFilterPills = useMemo(
     () =>
@@ -2487,7 +2512,11 @@ export default function CalendarPage() {
                     pendingReschedule.fromDateKey
                       ? formatCalendarDateLabel(pendingReschedule.fromDateKey)
                       : "Unscheduled"
-                  } to ${formatCalendarDateLabel(pendingReschedule.toDateKey)}?`
+                  } to ${formatCalendarDateLabel(pendingReschedule.toDateKey)}?${
+                    pendingReschedule.toDateKey < todayDateKey
+                      ? " That date is in the past."
+                      : ""
+                  }`
                 : ""
             }
             confirmLabel="Confirm reschedule"

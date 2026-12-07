@@ -307,3 +307,49 @@ describe("blog publishing prerequisite", () => {
     await denied(blogTransition, { publisher_status: "in_progress" }, 400, "BAD_REQUEST");
   });
 });
+
+describe("calendar date moves", () => {
+  const record = {
+    id: base.id, writer_id: "worker", publisher_id: "publisher",
+    writer_status: "in_progress", publisher_status: "not_started",
+    scheduled_publish_date: "2026-03-10", target_publish_date: "2026-03-10",
+    updated_at: "2026-03-08T12:00:00.000Z",
+  };
+  function onlyCalendarPermission() {
+    jest.mocked(hasPermission).mockImplementation((_context, key) => key === "calendar_drag_reschedule");
+  }
+  afterEach(() => jest.mocked(hasPermission).mockImplementation(() => true));
+
+  test("a stale screen cannot overwrite a newer change", async () => {
+    db.state.record = { ...record };
+    actor("editor-user", "editor");
+    await denied(blogTransition, {
+      scheduled_publish_date: "2026-03-12",
+      expected_updated_at: "2026-03-01T00:00:00.000Z",
+    }, 409, "CONFLICT");
+  });
+
+  test("the calendar permission is enough for a date-only move", async () => {
+    db.state.record = { ...record };
+    actor("editor-user", "editor");
+    onlyCalendarPermission();
+    const result = await call(blogTransition, {
+      scheduled_publish_date: "2026-03-12",
+      target_publish_date: "2026-03-12",
+      expected_updated_at: "2026-03-08T12:00:00.000Z",
+    });
+    expect(result.status).toBe(200);
+  });
+
+  test("the calendar permission does not cover other fields", async () => {
+    db.state.record = { ...record };
+    actor("editor-user", "editor");
+    onlyCalendarPermission();
+    const result = await call(blogTransition, {
+      scheduled_publish_date: "2026-03-12",
+      title: "Renamed",
+    });
+    expect(result.status).toBe(403);
+    expect(db.updates).toEqual([]);
+  });
+});

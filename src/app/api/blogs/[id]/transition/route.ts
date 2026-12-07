@@ -46,6 +46,9 @@ const transitionPayloadSchema = z
     is_archived: z.boolean().optional(),
     // false: skip this blog's Slack posts (bulk edits send one summary instead).
     notify: z.boolean().optional(),
+    // The updated_at the caller last saw; a newer row is refused (409) so a
+    // stale screen cannot overwrite someone else's change.
+    expected_updated_at: z.string().optional(),
   })
   .strict();
 
@@ -112,6 +115,15 @@ export const POST = withApiContract(async function POST(
   }
 
   const blog = normalizeBlogRow(blogRow as Record<string, unknown>) as BlogRecord;
+  if (
+    payload.expected_updated_at !== undefined &&
+    Date.parse(payload.expected_updated_at) !== Date.parse(blog.updated_at)
+  ) {
+    return NextResponse.json(
+      { error: "This blog changed since you loaded it. Refresh and try again." },
+      { status: 409 }
+    );
+  }
   const has = (permissionKey: Parameters<typeof hasPermission>[1]) =>
     hasPermission(auth.context, permissionKey);
 
@@ -205,9 +217,18 @@ export const POST = withApiContract(async function POST(
       { status: 403 }
     );
   }
+  // A date-only change (calendar drag) may also use the calendar permission.
+  const DATE_ONLY_KEYS = new Set([
+    "scheduled_publish_date",
+    "target_publish_date",
+    "notify",
+    "expected_updated_at",
+  ]);
+  const isDateOnlyRequest = Object.keys(payload).every((key) => DATE_ONLY_KEYS.has(key));
   if (
     requestedScheduledDateChange &&
     !has("edit_scheduled_publish_date") &&
+    !(isDateOnlyRequest && has("calendar_drag_reschedule")) &&
     !isWorkflowOwner
   ) {
     return NextResponse.json(

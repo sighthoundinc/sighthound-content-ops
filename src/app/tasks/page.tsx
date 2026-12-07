@@ -1796,20 +1796,6 @@ function MyTasksPageContent() {
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setShowAdvancedFilters((previous) => !previous);
-                  }}
-                >
-                  {showAdvancedFilters
-                    ? "Hide advanced filters"
-                    : activeAdvancedFilterCount > 0
-                      ? `More filters (${activeAdvancedFilterCount})`
-                      : "More filters"}
-                </Button>
-                <Button
-                  type="button"
                   onClick={resetTaskFilters}
                   variant="secondary"
                   size="sm"
@@ -1938,6 +1924,20 @@ function MyTasksPageContent() {
                     </DataPageFilterField>
                   </>
                 ) : null}
+                <div className="flex flex-wrap items-center gap-2 md:col-span-2 xl:col-span-4">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setShowAdvancedFilters((previous) => !previous);
+                    }}
+                  >
+                    {showAdvancedFilters
+                      ? "Hide more filters"
+                      : `More filters${activeAdvancedFilterCount > 0 ? ` (${activeAdvancedFilterCount} active)` : ""}`}
+                  </Button>
+                </div>
               </>
             }
           />

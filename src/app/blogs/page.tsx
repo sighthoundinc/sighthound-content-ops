@@ -190,7 +190,7 @@ const STATUS_FILTER_OPTIONS: Array<{ value: LibraryStatusFilter; label: string }
 ];
 
 const SITE_FILTER_OPTIONS: Array<{ value: LibrarySiteFilter; label: string }> = [
-  { value: "all", label: "Sites" },
+  { value: "all", label: "All Sites" },
   { value: "sighthound.com", label: "SH" },
   { value: "redactor.com", label: "RED" },
 ];
@@ -198,7 +198,7 @@ const WRITER_STATUS_FILTER_OPTIONS: Array<{
   value: LibraryWriterStatusFilter;
   label: string;
 }> = [
-  { value: "all", label: "Writer Status" },
+  { value: "all", label: "All Writer Statuses" },
   { value: "not_started", label: WRITER_STATUS_LABELS.not_started },
   { value: "in_progress", label: WRITER_STATUS_LABELS.in_progress },
   { value: "needs_revision", label: WRITER_STATUS_LABELS.needs_revision },
@@ -208,7 +208,7 @@ const PUBLISHER_STATUS_FILTER_OPTIONS: Array<{
   value: LibraryPublisherStatusFilter;
   label: string;
 }> = [
-  { value: "all", label: "Publisher Status" },
+  { value: "all", label: "All Publisher Statuses" },
   { value: "not_started", label: PUBLISHER_STATUS_LABELS.not_started },
   { value: "in_progress", label: PUBLISHER_STATUS_LABELS.in_progress },
   { value: "pending_review", label: PUBLISHER_STATUS_LABELS.pending_review },

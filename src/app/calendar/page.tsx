@@ -381,7 +381,7 @@ function CalendarBlogEventCard({
       style={dragStyle}
       type="button"
       onClick={onOpen}
-      className={`relative flex w-full items-start gap-2 rounded-md border border-[color:var(--sh-gray-200)] bg-white px-2 py-1.5 text-left transition-colors duration-150 motion-reduce:transition-none ${
+      className={`relative flex w-full items-start ${compact ? "gap-1.5" : "gap-2"} rounded-md border border-[color:var(--sh-gray-200)] bg-white px-2 py-1.5 text-left transition-colors duration-150 motion-reduce:transition-none ${
         canDrag
           ? "cursor-grab hover:bg-blurple-50 active:cursor-grabbing"
           : "cursor-default"
@@ -394,10 +394,10 @@ function CalendarBlogEventCard({
     >
       <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${getBlogBarClass(blog.site)}`} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1 text-xs text-navy-500">
-          <WritingIcon boxClassName="h-4 w-4"
-            size={12}
-            className="text-navy-500" />
+        <div className="flex items-center gap-1 overflow-hidden whitespace-nowrap text-xs text-navy-500">
+          {compact ? null : (
+            <WritingIcon boxClassName="h-4 w-4" size={12} className="text-navy-500" />
+          )}
           <span className="font-semibold">{getSiteShortLabel(blog.site)} Blog</span>
         </div>
         <p className="mt-0.5 truncate text-sm font-medium text-ink">
@@ -429,24 +429,27 @@ function CalendarSocialEventCard({
     <button
       type="button"
       onClick={onOpen}
-      className="relative flex w-full items-start gap-2 rounded-md border border-[color:var(--sh-gray-200)] bg-white px-2 py-1.5 text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-blurple-50 focus-visible:outline-none focus-visible:shadow-brand-focus"
+      className={`relative flex w-full items-start ${compact ? "gap-1.5" : "gap-2"} rounded-md border border-[color:var(--sh-gray-200)] bg-white px-2 py-1.5 text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-blurple-50 focus-visible:outline-none focus-visible:shadow-brand-focus`}
       title={`${post.title}\nSite · ${getSiteLabel(socialSite)}\nType · ${SOCIAL_POST_TYPE_LABELS[post.type]}\nStatus · ${SOCIAL_POST_STATUS_LABELS[post.status]}\nScheduled · ${post.scheduled_date ?? "Unscheduled"}`}
     >
       <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${getSocialBulletClass(socialSite)}`} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1 text-xs text-navy-500">
-          <MegaphoneIcon boxClassName="h-4 w-4"
-            size={12}
-            className="text-navy-500" />
+        <div className="flex items-center gap-1 overflow-hidden whitespace-nowrap text-xs text-navy-500">
+          {compact ? null : (
+            <MegaphoneIcon boxClassName="h-4 w-4" size={12} className="text-navy-500" />
+          )}
           <span className="font-semibold">{getSiteShortLabel(socialSite)} Social</span>
         </div>
         <p className="mt-0.5 truncate text-sm font-medium text-ink">
-          {SOCIAL_POST_TYPE_LABELS[post.type]}: {truncateWithEllipsis(post.title, maxTitleLength)}
+          {compact ? "" : `${SOCIAL_POST_TYPE_LABELS[post.type]}: `}
+          {truncateWithEllipsis(post.title, maxTitleLength)}
         </p>
       </div>
-      <span
-        className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${getSocialBulletClass(socialSite)}`}
-      />
+      {compact ? null : (
+        <span
+          className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${getSocialBulletClass(socialSite)}`}
+        />
+      )}
     </button>
   );
 }

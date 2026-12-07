@@ -209,7 +209,13 @@ Result 2026-12-07 on production (`5f832c6`, admin account): steps 1, 2, 4 and 5 
   - `unfurl_links: false`
   - `unfurl_media: false`
 - Comment notifications include full multi-line comment text with mention-token neutralization and defensive max-length capping.
-- Bulk edits send one `blogs_bulk_updated` event. The event type lives in `supabase/functions/slack-notify/message.mjs`; any new event type needs the function redeployed (`supabase functions deploy slack-notify --project-ref <ref> --no-verify-jwt`) BEFORE the app that emits it, or the function rejects it with 400 and nothing posts. Version 18 (2026-12-07) added `blogs_bulk_updated`.
+- Bulk edits send one `blogs_bulk_updated` event. The event type lives in `supabase/functions/slack-notify/message.mjs`; any new event type needs the function redeployed (`supabase functions deploy slack-notify --project-ref <ref> --no-verify-jwt`), or the function rejects it with 400 and nothing posts. Normally deploy the function before the app that emits the new type. Version 18 (2026-12-07) added `blogs_bulk_updated`.
+
+- Setup: `SLACK_NOTIFY_SECRET` (same value in Vercel and Supabase function secrets) and `CRON_SECRET` (Vercel). Without the first, nothing posts.
+- First rollout of the shared secret (the one exception to function-first): 1) apply `20261207120000_slack_alert_settings.sql`; 2) set `SLACK_NOTIFY_SECRET` in Vercel and Supabase, and `CRON_SECRET` in Vercel; 3) deploy the app; 4) deploy the function right away. New alert types fail between 3 and 4. A function without its secret answers 401 to everything.
+- Threads and quiet hours need `SLACK_BOT_TOKEN`; the webhook fallback posts immediately and unthreaded.
+- Alerts: Settings → Slack Channel Alerts (admin). "Mute Slack" on a blog or social post mutes it for the team.
+- Daily overdue digest: `vercel.json` cron, 04:00 UTC weekdays.
 
 ## 8) Common failure patterns and quick response
 | Symptom | Likely cause | Response |
@@ -218,7 +224,7 @@ Result 2026-12-07 on production (`5f832c6`, admin account): steps 1, 2, 4 and 5 
 | Social cannot publish | No valid live link saved | Save at least one valid public link, retry |
 | Inconsistent queue ownership | Assignment/state mismatch | Refresh queue and re-run transition with current state |
 | Import partial failures | Key columns/row validation issues | Fix invalid rows, re-run import on valid selection |
-| Overdue checks fail to load records | Live schema lacks the overdue notification timestamp columns selected by the routes | Treat blog/social overdue reminders as unavailable; raise a separate schema-fix issue with the app owner |
+| No Slack messages at all | `SLACK_NOTIFY_SECRET` missing or different between Vercel and Supabase (function answers 401) | Set the same value in both, redeploy the app |
 
 Dashboard filtering operating model:
 - Default dashboard filters are `Lens`, `Content Type`, `Status`, `Assigned to`, and `Site`.
@@ -253,11 +259,6 @@ Dashboard filtering operating model:
 - Ideas are read from the confirmed `blog_ideas` table and ordered by `created_at`; the live schema has no `updated_at` column. Ask AI idea state likewise selects only confirmed columns and derives its cache key from the selected field snapshot.
 - The `ideas` PostgREST path is not exposed, and its underlying SQL relation was not confirmed; do not add queries against `ideas`.
 - Budget: keep p50 <250 ms; no UI consumes this endpoint yet, but the contract is live.
-
-### Known live-schema gap: overdue/reminder routes
-- The live database does not expose `last_publish_overdue_notification_at` on `blogs`, or `last_review_overdue_notification_at` and `last_publish_overdue_notification_at` on `social_posts`.
-- `POST /api/blogs/overdue-checks` and `POST /api/social-posts/overdue-checks` select and update those columns, so their database operations currently fail. Do not assume overdue reminders are being sent.
-- This remains a separate production bug for the app owner to resolve with a verified schema change; the routes and live schema are intentionally unchanged by this Step 0 repair.
 
 ### Internal metrics (`GET /api/internal/metrics`)
 - Requires the locked `manage_users` permission; unauthenticated and non-admin requests must not receive global metrics.

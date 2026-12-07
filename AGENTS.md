@@ -1152,21 +1152,11 @@ Workflow authority invariants:
 - Execution stages (`ready_to_publish`, `awaiting_live_link`) are brief-locked (no in-place brief editing).
 - Admin-only brief editing path uses `POST /api/social-posts/[postId]/reopen-brief`, which reopens to `creative_approved` and logs activity.
 
-Reminder + notification invariants:
-- Awaiting-live-link reminder sweeps use `POST /api/social-posts/reminders`.
-- Reminder dedupe is enforced with `social_posts.last_live_link_reminder_at` using a 24-hour cooldown.
-- Social and blog workflow/comment create/transition/reminder Slack events must emit through `emitWorkflowSlackEvent()` in `src/lib/server-slack-emitter.ts`.
-- Create/comment/transition/reminder routes must not invoke `slack-notify` directly; use the centralized helper instead.
-- Covered centralized create/comment/transition/reminder routes include:
-  - `POST /api/blogs`
-  - `POST /api/blogs/[id]/comments`
-  - `POST /api/social-posts`
-  - `POST /api/social-posts/[id]/comments`
-  - `POST /api/blogs/[id]/transition`
-  - `POST /api/social-posts/[id]/transition`
-  - `POST /api/social-posts/reminders`
-  - `POST /api/social-posts/overdue-checks`
-  - `POST /api/blogs/overdue-checks`
+Slack notification invariants:
+- All Slack events emit through `emitWorkflowSlackEvent()` in `src/lib/server-slack-emitter.ts`; routes never invoke `slack-notify` directly.
+- Which events post, their defaults and admin overrides live in `src/lib/slack-events.ts`. Nothing posts for steps after publishing (awaiting live link) unless an admin turns it on.
+- `slack-notify` accepts only requests carrying `x-slack-notify-secret`; message links never come from the payload and every caller-supplied field is escaped.
+- Overdue work is one weekday digest from `GET /api/cron/slack-digest` (`CRON_SECRET`). There are no per-item reminder routes.
 
 ## Shortcut Display Invariants (MUST)
 

@@ -387,6 +387,10 @@ export const POST = withApiContract(async function POST(
   const slackEmissions: Array<{
     eventType:
       | "writer_assigned"
+      | "publisher_assigned"
+      | "writer_submitted"
+      | "writer_changes_requested"
+      | "publisher_review"
       | "ready_to_publish"
       | "published";
     targetUserId?: string | null;
@@ -399,9 +403,23 @@ export const POST = withApiContract(async function POST(
   }
   if (requestedPublisherAssignmentChange && payload.publisher_id) {
     slackEmissions.push({
-      eventType: "writer_assigned",
+      eventType: "publisher_assigned",
       targetUserId: payload.publisher_id,
     });
+  }
+  const writerMovedTo =
+    payload.writer_status !== blog.writer_status ? payload.writer_status : undefined;
+  if (writerMovedTo === "pending_review") {
+    slackEmissions.push({ eventType: "writer_submitted" });
+  }
+  if (writerMovedTo === "needs_revision") {
+    slackEmissions.push({ eventType: "writer_changes_requested", targetUserId: nextWriterId });
+  }
+  if (
+    payload.publisher_status === "pending_review" &&
+    blog.publisher_status !== "pending_review"
+  ) {
+    slackEmissions.push({ eventType: "publisher_review" });
   }
   if (writerJustCompleted) {
     slackEmissions.push({
@@ -419,17 +437,16 @@ export const POST = withApiContract(async function POST(
     });
   }
 
-  await Promise.all(
-    (payload.notify === false ? [] : slackEmissions).map((emission) =>
-      emitWorkflowSlackEvent(auth.context.adminClient, {
-        eventType: emission.eventType,
-        blogId: id,
-        title: updatedBlog.title,
-        site: updatedBlog.site,
-        actorUserId: auth.context.userId,
-        targetUserId: emission.targetUserId ?? undefined,
-      })
-    )
-  );
+  // One at a time so the first message starts the item's thread for the rest.
+  for (const emission of payload.notify === false ? [] : slackEmissions) {
+    await emitWorkflowSlackEvent(auth.context.adminClient, {
+      eventType: emission.eventType,
+      blogId: id,
+      title: updatedBlog.title,
+      site: updatedBlog.site,
+      actorUserId: auth.context.userId,
+      targetUserId: emission.targetUserId ?? undefined,
+    });
+  }
   return NextResponse.json({ blog: updatedBlog }, { status: 200 });
 });

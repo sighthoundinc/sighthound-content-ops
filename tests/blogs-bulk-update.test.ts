@@ -89,7 +89,6 @@ describe("bulk Slack message", () => {
       actorName: "Haris Rana",
       changeSummary: "writing: completed",
       itemTitles: Array.from({ length: 12 }, (_, index) => `Post ${index + 1}`),
-      appUrl: "https://relay.test",
     });
     const lines = text.split("\n");
     expect(lines[0]).toBe("[Blog] [RED] *12 blogs updated*");
@@ -97,6 +96,6 @@ describe("bulk Slack message", () => {
     expect(lines[2]).toBe("By Haris Rana");
     expect(lines[3]).toBe("• Post 1");
     expect(lines).toContain("…and 2 more");
-    expect(lines[lines.length - 1]).toBe("<https://relay.test/blogs|[Open blogs]>");
+    expect(lines[lines.length - 1]).toBe("<https://sighthound-content-ops.vercel.app/blogs|[Open blogs]>");
   });
 });

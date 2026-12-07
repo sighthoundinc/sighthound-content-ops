@@ -10,6 +10,7 @@ import { AssociatedBlogContextCard } from "@/components/associated-blog-context-
 import { Button } from "@/components/button";
 import { ConfirmationModal } from "@/components/confirmation-modal";
 import { DataPageBreadcrumb, DataPageHeader } from "@/components/data-page";
+import { SlackMuteButton } from "@/components/slack-mute-button";
 import { LinkQuickActions } from "@/components/link-quick-actions";
 import { MarkdownComment } from "@/components/markdown-comment";
 import { PresenceBubbles } from "@/components/presence-bubbles";
@@ -1872,6 +1873,7 @@ export default function SocialPostEditorPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <PresenceBubbles users={presenceOthers} />
                 <StatusBadgeSystem variant="social" status={post.status} />
+                <SlackMuteButton contentId={post.id} />
                 <Button
                   variant="secondary"
                   size="sm"

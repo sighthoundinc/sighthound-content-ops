@@ -6,6 +6,10 @@ Newest entries first.
 
 ## 2026-12-07
 
+### Changed — Slack alerts (`AGENTS.md`, `OPERATIONS.md`, `SPECIFICATION.md`, `HOW_TO_USE_APP.md`)
+
+- New alert defaults, admin Slack settings, per-item mute, threads, quiet hours, weekday overdue digest; `slack-notify` now needs a shared secret. The reminder and overdue-check routes were removed.
+
 ### Changed — `HOW_TO_USE_APP.md`, `/resources`, `SPECIFICATION.md`, `OPERATIONS.md`
 
 - User manual (file and in-app page): "Start here by role" quick links; Viewer can use Ask AI and edit their own settings; reviewer rule also applies when the reviewer changes; no reassign-and-approve in one save; publishing can't start before writing completes; CardBoard drop rules; Calendar rescheduling (confirm, past-date warning, Undo, refused when the blog changed meanwhile, published blogs keep their date); Dashboard bulk edit (per-blog checks, one Slack summary); "If a page won't open" help (network blocking `*.supabase.co`); Slack alert format; MCP section rewritten for read and write tools. Blog detail section order corrected.

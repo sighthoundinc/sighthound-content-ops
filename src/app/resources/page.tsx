@@ -88,6 +88,51 @@ export default function ResourcesPage() {
               <li>
                 <InternalPageLink href="#workspace-upgrades">11) Workspace upgrades</InternalPageLink>
               </li>
+              <li>
+                <InternalPageLink href="#slack-alerts">12) Slack alerts</InternalPageLink>
+              </li>
+              <li>
+                <InternalPageLink href="#trouble-loading">13) If a page won&apos;t open</InternalPageLink>
+              </li>
+            </ul>
+          </Section>
+
+          <Section id="start-by-role" title="Start here by role">
+            <ul className="list-disc space-y-1 pl-5">
+              <li>
+                <span className="font-medium text-ink">Writer:</span> open{" "}
+                <InternalPageLink href="/tasks">My Tasks</InternalPageLink>, then see the{" "}
+                <InternalPageLink href="#blog-pipeline">blog pipeline</InternalPageLink> for the
+                writing stages. Plan dates in{" "}
+                <InternalPageLink href="/calendar">Calendar</InternalPageLink>.
+              </li>
+              <li>
+                <span className="font-medium text-ink">Publisher:</span>{" "}
+                <InternalPageLink href="/tasks">My Tasks</InternalPageLink> shows blogs ready for
+                you; the <InternalPageLink href="#blog-pipeline">blog pipeline</InternalPageLink>{" "}
+                covers the publishing stages.
+              </li>
+              <li>
+                <span className="font-medium text-ink">Editor / Reviewer:</span>{" "}
+                <InternalPageLink href="/tasks">My Tasks</InternalPageLink> lists drafts and social
+                posts waiting for your review; <InternalPageLink href="#roles">Roles</InternalPageLink>{" "}
+                explains who may approve.
+              </li>
+              <li>
+                <span className="font-medium text-ink">Admin:</span>{" "}
+                <InternalPageLink href="/dashboard">Dashboard</InternalPageLink> for triage and bulk
+                edits, <InternalPageLink href="/settings">Settings</InternalPageLink> for users,{" "}
+                <InternalPageLink href="/settings/permissions">Permissions</InternalPageLink> for role
+                toggles.
+              </li>
+              <li>
+                <span className="font-medium text-ink">Viewer:</span> read{" "}
+                <InternalPageLink href="/dashboard">Dashboard</InternalPageLink>,{" "}
+                <InternalPageLink href="/blogs">Blogs</InternalPageLink>,{" "}
+                <InternalPageLink href="/social-posts">Social Posts</InternalPageLink> and{" "}
+                <InternalPageLink href="/calendar">Calendar</InternalPageLink>; keep your own profile
+                up to date in <InternalPageLink href="/settings">Settings</InternalPageLink>.
+              </li>
             </ul>
           </Section>
 
@@ -182,15 +227,15 @@ export default function ResourcesPage() {
                 <span className="font-medium text-ink">Admin:</span> everything above, plus users, assignments and settings.
               </li>
               <li>
-                <span className="font-medium text-ink">Viewer:</span> read-only. Can open and read everything, but cannot create, edit, comment or delete.
+                <span className="font-medium text-ink">Viewer:</span> read-only. Can open and read everything and use Ask AI, but cannot create, edit, comment or delete. Can still update their own profile, timezone and notification settings.
               </li>
             </ul>
             <p className="font-medium text-ink">Rules that apply to everyone</p>
             <ul className="list-disc space-y-1 pl-5">
               <li>One person can hold several roles, for example Writer and Editor, and gets what each role allows. Viewer is the exception: it is never combined with another role.</li>
               <li>Only the person assigned to a stage moves it forward. The assigned writer moves the writing stage; the assigned publisher moves the publishing stage.</li>
-              <li>Nobody reviews their own work. Approving or sending back is done by an editor or an admin who is not the person who did the work.</li>
-              <li>On social posts, the person assigned at the current stage acts. The reviewer must be an editor or an admin.</li>
+              <li>Nobody reviews their own work. Approving or sending back is done by an editor or an admin who is not the person who did the work. Reassigning a blog and approving it in the same save is refused.</li>
+              <li>On social posts, the person assigned at the current stage acts. The reviewer must be an editor or an admin, both when the post is created and when the reviewer is changed later. A Viewer cannot be given work.</li>
               <li>Admins can step in on any stage when work is stuck.</li>
             </ul>
             <p>
@@ -346,6 +391,21 @@ export default function ResourcesPage() {
                 </tbody>
               </table>
             </div>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Publishing can&apos;t start while writing is still open. Complete writing first; the app then starts publishing for the assigned publisher.</li>
+              <li>Once a publisher has started, the Blogs list, the blog page and the Dashboard all show <span className="font-medium">Publishing</span> until it is published.</li>
+            </ul>
+            <p className="font-medium text-ink">CardBoard</p>
+            <p>
+              <InternalPageLink href="/blogs/cardboard">CardBoard</InternalPageLink> shows every blog
+              as a card in five columns: Idea, Writing, Reviewing, Publishing, Published. Drag a card
+              to move it; the same rules apply as on the blog page.
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Dropping a card from Writing on Reviewing submits the draft for review. A later card dropped on Reviewing is sent back for revision.</li>
+              <li>Dropping a card back in its own column does nothing.</li>
+              <li>Moving a card to Publishing completes writing and starts publishing for the assigned publisher.</li>
+            </ul>
             <p>
               Open <InternalPageLink href="/blogs">Blogs</InternalPageLink> to work the full record,
               or lean on <InternalPageLink href="/tasks">My Tasks</InternalPageLink> when you just
@@ -422,6 +482,21 @@ export default function ResourcesPage() {
                 (SH, RED) per week and blog titles placed in their scheduled day column.
                 Click a title to open the detail drawer; press <span className="font-medium">S</span>
                 {" "}to switch into Stream mode.
+              </li>
+              <li>
+                <span className="font-medium text-ink">Rescheduling on the Calendar:</span> drag a
+                blog to another day or use Reschedule in its side panel. You confirm first (with a
+                warning if the date is in the past), and the{" "}
+                <em>Moved to &lt;date&gt;</em> message has an <span className="font-medium">Undo</span>{" "}
+                button. If someone changed the blog since your calendar loaded, the move is refused
+                so their change isn&apos;t overwritten; refresh and try again. Published blogs keep
+                their date, and social posts are rescheduled on the post itself.
+              </li>
+              <li>
+                <span className="font-medium text-ink">Dashboard bulk edit:</span> select blogs,
+                choose a new writer, publisher or status, and confirm. Each blog gets the same checks
+                as a single edit; any that can&apos;t take the change are listed, and Slack gets one
+                summary message for the whole edit.
               </li>
               <li>
                 <InternalPageLink href="/settings">Settings</InternalPageLink> — your profile,
@@ -562,6 +637,32 @@ export default function ResourcesPage() {
               Below roughly 1400px the sidebar starts collapsed so list views breathe. Your manual
               toggle is remembered afterwards and wins over the auto behaviour.
             </p>
+          </Section>
+
+          <Section id="slack-alerts" title="12) Slack alerts">
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Workflow updates and new comments post to <span className="font-medium">#content-ops-alerts</span>.</li>
+              <li>Each alert shows the type, site and title, what happened and who did it, with a link button such as <em>[Open blog]</em>, <em>[Open post]</em> or <em>[Submit link]</em>.</li>
+              <li>A Dashboard bulk edit posts a single alert, <em>N blogs updated</em>, with what changed and the first 10 titles.</li>
+            </ul>
+          </Section>
+
+          <Section id="trouble-loading" title="13) If a page won't open or keeps loading">
+            <ul className="list-disc space-y-1 pl-5">
+              <li>
+                <span className="font-medium text-ink">Grey loading blocks that never fill in, or links that send you back to Home:</span>{" "}
+                your network may be blocking the database address the app uses. Other websites
+                still work, so it is easy to miss. Switch network (phone hotspot or VPN) and reload.
+              </li>
+              <li>
+                <span className="font-medium text-ink">Still stuck after switching:</span> sign out
+                from the account menu, sign back in, and reload.
+              </li>
+              <li>
+                <span className="font-medium text-ink">Only one record fails:</span> it may have been
+                deleted, or you may not have access. Ask an admin.
+              </li>
+            </ul>
           </Section>
         </div>
       </AppShell>

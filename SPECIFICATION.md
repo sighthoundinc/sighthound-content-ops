@@ -88,7 +88,11 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
 
 ### Behavior rules
 - `overall_status` is derived by the database (`derive_overall_status`, migration `20261125131000`): publishing completed → `published`; writer `needs_revision` → `needs_revision`; writing completed → `ready_to_publish`; otherwise `writing`. It has no "publishing" value, so once a publisher starts the UI shows "Publishing" via `getBlogStatusLabel()` / `isBlogPublishingUnderway()` (`src/lib/status.ts`), and "Ready to Publish" counts only blogs whose publishing is `not_started`.
-- Pipeline board columns: writer `pending_review` and `needs_revision` both sit in Reviewing.
+- Pipeline board columns: writer `pending_review` and `needs_revision` both sit in Reviewing. A drop on Reviewing sends `pending_review` when the card comes from writing `in_progress`, otherwise `needs_revision`; a drop in the card's own column is ignored. Board, dashboard panel, dashboard bulk edit and calendar all save through `POST /api/blogs/[id]/transition` (client helper `src/lib/blog-transition-client.ts`); only the stage fields that change are sent, so the route's publishing auto-start applies.
+- `POST /api/blogs/[id]/transition` refuses a `publisher_status` change other than `not_started`/`completed` while writing is not `completed` (400), instead of letting the database trigger silently reset it.
+- Self-review check: when a stage is `pending_review`, the "not the owner" rule uses the stored writer/publisher, not one sent in the same request, so reassign-and-approve in one call is refused (403).
+- Optional transition fields: `notify: false` skips that blog's Slack posts (used by bulk edit); `expected_updated_at` makes the route return 409 if the row changed since the caller loaded it. A request that changes only `scheduled_publish_date` / `target_publish_date` is allowed with `calendar_drag_reschedule` as well as `edit_scheduled_publish_date`.
+- Bulk edit: `PATCH /api/blogs` `{ blog_ids (1–100), changes: { writer_id?, publisher_id?, writer_status?, publisher_status? } }` runs each blog through the transition route as the caller (via `runAsMcpActor`) with `notify: false`, returns `{ updated: id[], failed: { id, error }[] }` (400 when none updated), and emits one `blogs_bulk_updated` Slack event.
 - Writing completion is the handoff trigger into publishing.
 - Publishing completion must not bypass writing prerequisites.
 - Reviewer checkpoint at `Awaiting Publishing Review` is required before final completion.
@@ -140,6 +144,7 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
 
 ### Calendar
 - Date-based schedule view for planning and rescheduling.
+- Rescheduling (drag in Month/Week, or the side panel) confirms first, warns when the target date is before today, saves through the transition route with `expected_updated_at` (409 on a stale calendar), and offers Undo restoring both previous dates. Published blogs cannot be dragged or rescheduled from the side panel. Social posts are not draggable.
 - Three view modes are available: `Month` (tile grid), `Week` (expanded tiles), and `Stream` (spreadsheet-style infinite weeks). The `Stream` toggle sits next to Month/Week in the local mode control.
 - Stream view (`src/components/calendar-stream.tsx`) renders each week as a compact block: one day-number row + one row per visible site (`SH`, `RED`, optional `SH SOC`, `RED SOC`). Titles render inline in their scheduled day column, click opens the existing detail drawer, and drag-to-reschedule is intentionally disabled in stream.
 - Stream view initial range is ±26 weeks around the cursor with `Load earlier` / `Load later` chunks of 13 weeks; past-week prepends preserve the user’s reading position via a distance-from-bottom anchor.
@@ -167,7 +172,7 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
 - Internal links open in same tab.
 - External links open in new tab.
 - Social post final completion requires saved live-link proof.
-- Slack workflow alerts include `Open link: <deep link>` for linkable blog/social records.
+- Slack workflow alerts end with a bracketed link button (`[Open blog]`, `[Open post]`, `[Open thread]`, `[Submit link]`). `blogs_bulk_updated` links to `/blogs` with `[Open blogs]`, appends the change summary to the action line, and lists up to 10 titles plus `…and N more`.
 - Slack deep-link base URL resolution is deterministic: `NEXT_PUBLIC_APP_URL` → `APP_URL` → `https://sighthound-content-ops.vercel.app`.
 - Slack delivery suppresses preview unfurls (`unfurl_links: false`, `unfurl_media: false`) while retaining clickable links.
 - Blog/social comment creation emits Slack alerts with full multi-line comment text plus actor context (`By: <name>`).
@@ -374,7 +379,7 @@ Authentication is enforced at three layers. Each layer is independent and none i
 - Runs on every request except paths starting with the prefixes in `AUTH_BYPASS_PREFIXES` (`src/lib/middleware-auth.ts`): `/login`, `/api`, `/_next`, `/favicon`, `/public`.
 - Gate 1: if no cookie whose name starts with `sb-`, `302` to `/login`. This is a fast-path that avoids a Supabase round-trip for obviously-unauthenticated requests.
 - Gate 2: if an `sb-` cookie exists but `supabase.auth.getUser()` returns an error or no user, `302` to `/login`. This handles expired/invalid sessions.
-- On success, the `NextResponse` is constructed with the cookies Supabase wants to set (session refresh happens here, not in Server Components).
+- On success, the `NextResponse` is constructed with the cookies Supabase wants to set (session refresh happens here, not in Server Components). The middleware MUST use the `getAll`/`setAll` cookie methods and write every cookie onto one response: sessions are split into chunks (`sb-…-auth-token.0`, `.1`), and the deprecated `get`/`set`/`remove` pattern rebuilt the response per cookie, dropping chunks (refresh storms and `/login` bounces; fixed 2026-12-07, test `tests/middleware-session-cookies.test.ts`).
 - `/login` is explicitly bypassed — otherwise the redirect would loop.
 ### 16.2) Server Components (`/`, `/login`)
 - Use `getSupabaseServerClient()` from `src/lib/supabase/ssr.ts`. This is a `createServerClient` wired to Next's `cookies()` with a no-op `setAll()` — Server Components cannot write cookies, so session refresh is the middleware's job, not this layer's.
@@ -384,6 +389,7 @@ Authentication is enforced at three layers. Each layer is independent and none i
 ### 16.3) Client layer (`AuthProvider` + browser client)
 - `src/lib/supabase/browser.ts` creates the browser Supabase client via `createBrowserClient` (from `@supabase/ssr`, which mirrors session state into cookies automatically).
 - `src/providers/auth-provider.tsx` wraps the root layout. On mount it calls `supabase.auth.getSession()`, then subscribes to `onAuthStateChange`. Whenever the session changes it refetches `profile`, `user_integrations`, and `role_permissions`, then calls `logLoginEvent(userId)` (fire-and-forget) for the audit trail. Supabase reports the same session several times on page load, so the provider loads once per access token (`applySessionOnce`); duplicate events wait on that load instead of refetching and logging again.
+- A failed profile/permission load is not cached by `applySessionOnce`, so the next session event retries it.
 - `useAuth()` exposes `session`, `user`, `profile`, `permissions`, `googleConnected`, `slackConnected`, `hasPermission`, `refreshProfile`, `refreshPermissions`, `refreshIntegrations`, and `signOut`.
 ### 16.4) Sign-in paths (MUST)
 1. **Email + password (interactive)** — `src/app/login/login-form.tsx#handlePasswordSignIn`:
@@ -405,6 +411,9 @@ Authentication is enforced at three layers. Each layer is independent and none i
 - Callers:
   - Client code reads `useAuth().session?.access_token` and includes it in `fetch()` headers.
   - Server Components (currently only `/`) read `session.access_token` from the SSR client and forward it the same way.
+- `authenticateRequest()` rejects non-GET requests from view-only accounts except the self-service routes in `isViewOnlyRequestAllowed()` (`/api/users/profile`, `/api/users/notification-preferences`, `/api/users/integrations`), which scope writes to the caller.
+- `POST /api/ai/assistant` verifies the bearer token with Supabase and takes `userId` / `userRole` from the caller's active profile; body values are ignored. `viewer` is an accepted role.
+- Login and dashboard-visit access logs are written by server actions that take the session token and resolve the user from it.
 ### 16.7) Invariants (do not break)
 - `/login` MUST remain in `AUTH_BYPASS_PREFIXES` or the redirect loops.
 - Both auth-aware Server Components MUST declare `export const dynamic = "force-dynamic"`.
@@ -453,6 +462,7 @@ The app uses one standardized branded export path for printable / PDF-ready tabl
 - Permissions: blogs `view_dashboard`; social posts `view_social_posts`; ideas `view_ideas`; tasks `view_my_tasks`. Archived-blog listing additionally requires `view_archived_blogs`.
 - All schemas reject unknown fields. List limits are capped at 100 and offsets at 10,000. Search metacharacters that normalize to an empty string return no matches rather than dropping the search filter.
 - Every tool description states that Relay stores metadata rather than article text, drafts use `google_doc_url`, and article-text revision history is unavailable.
+- MCP search values keep punctuation as single-character wildcards (`sanitizeOrSearchValue`), so emails and punctuated titles match without breaking the PostgREST `or()` filter. `set_social_post_assignments` applies the create-time reviewer rule (`review_social_post`) and refuses a view-only worker.
 - Read tools are annotated read-only. `MCP_MUTATIONS_ENABLED=true` additionally registers the Phase 2 write tools (`src/lib/mcp/tools/writes.ts`): create_blog, update_blog, add_blog_comment, create_social_post, update_social_post_brief, set_social_post_assignments, transition_social_post, set_social_post_live_links, reopen_social_post_brief, add_social_post_comment, create_idea, update_idea. Route-backed tools call the existing API route handlers as the configured actor (via `runAsMcpActor`), so route permission checks, workflow rules, Slack events and history apply unchanged; direct writes (social brief/assignments/live links, ideas) re-apply the table RLS ownership rule explicitly because the service-role client bypasses RLS. Writes are attributed to the actor through `createAdminClient({ actorUserId })`. `delete_idea` and `delete_social_post` call the existing DELETE routes (creator-or-admin; published posts cannot be deleted); `create_blog` accepts `idea_id` and marks the idea converted as the New Blog page does. The server sends workflow `instructions` (stage order, lookup-before-write, confirm deletes) to every client. Every write attempt is audit-logged to `access_logs.details` (jsonb: `outcome`, `arguments`, `error`, `record`; migration `20261125120000_add_mcp_access_log_details.sql`, with a plain tool-name fallback until it is applied) and readable by admins through `list_mcp_changes`. Read tools still log the tool name only. No blog delete, wipe, import, admin or permission tools are exposed.
 
 ### Failure handling, limits, and telemetry

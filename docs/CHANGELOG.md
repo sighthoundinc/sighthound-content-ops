@@ -4,6 +4,15 @@ Tracks changes to authoritative documentation under `docs/` and repo-root docs. 
 
 Newest entries first.
 
+## 2026-12-07
+
+### Changed — `HOW_TO_USE_APP.md`, `/resources`, `SPECIFICATION.md`, `OPERATIONS.md`
+
+- User manual (file and in-app page): "Start here by role" quick links; Viewer can use Ask AI and edit their own settings; reviewer rule also applies when the reviewer changes; no reassign-and-approve in one save; publishing can't start before writing completes; CardBoard drop rules; Calendar rescheduling (confirm, past-date warning, Undo, refused when the blog changed meanwhile, published blogs keep their date); Dashboard bulk edit (per-blog checks, one Slack summary); "If a page won't open" help (network blocking `*.supabase.co`); Slack alert format; MCP section rewritten for read and write tools. Blog detail section order corrected.
+- `SPECIFICATION.md` §4, §5 Calendar, §6, §16, §18: transition route `notify` / `expected_updated_at` / date-only calendar permission, publishing-before-writing refusal, stored-owner self-review check, `PATCH /api/blogs` bulk edit, `blogs_bulk_updated` Slack event, middleware `getAll`/`setAll` invariant, view-only self-service routes, Ask AI identity from the verified profile, MCP search and assignment rules.
+- `OPERATIONS.md` §7 and §13: edge-function deploy order for new Slack events; troubleshooting entry for a network that blocks Supabase and for refresh storms.
+- Background: the 2026-12-07 live navigation failure was a network blocking `*.supabase.co` plus the middleware cookie-chunk bug that made it worse; both are now documented.
+
 ## 2026-12-02
 
 ### Changed — `AGENTS.md`, `SPECIFICATION.md`, `HOW_TO_USE_APP.md`

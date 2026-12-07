@@ -8,8 +8,18 @@
 - [Social Posts](/social-posts)
 - [Ideas](/ideas)
 - [Calendar](/calendar)
+- [CardBoard](/blogs/cardboard)
 - [Settings](/settings)
+- [Permissions](/settings/permissions) (admins)
 - [User Manual page](/resources)
+
+### Start here by role
+- **Writer:** [My Tasks](/tasks) → open your blog → [Blog pipeline](#4-blog-pipeline) for the writing stages; plan dates in [Calendar](/calendar).
+- **Publisher:** [My Tasks](/tasks) → `Required by me` shows blogs ready to publish → [Blog pipeline](#4-blog-pipeline) for the publishing stages.
+- **Editor / Reviewer:** [My Tasks](/tasks) → `Required by me` shows drafts and social posts waiting for your review → [Roles](#2a-roles-and-what-each-can-do) for who may approve.
+- **Admin:** [Dashboard](/dashboard) for triage and bulk edits, [Settings](/settings) for users, [Permissions](/settings/permissions) for role toggles.
+- **Viewer:** [Dashboard](/dashboard), [Blogs](/blogs), [Social Posts](/social-posts) and [Calendar](/calendar) to read; [Settings](/settings) for your own profile.
+- **Something won't load?** See [If a page won't open or keeps loading](#8a-if-a-page-wont-open-or-keeps-loading).
 
 ## 1) What this app does
 Content Relay is a stage-based content operations app with two tracks: Blogs and Social Posts. It moves work from intake to published output with explicit ownership, required-field gates, and clear handoffs.
@@ -42,13 +52,13 @@ Your role decides which buttons you see. If an action is missing or greyed out, 
 | Publisher | Publishes approved blogs: starts publishing, sends it for review, marks it published. |
 | Editor | Reviews other people's work: approves it or sends it back. Can be chosen as the reviewer on a social post. |
 | Admin | Everything above, plus users, assignments and settings. |
-| Viewer | Read-only. Can open and read everything, but cannot create, edit, comment or delete. |
+| Viewer | Read-only. Can open and read everything and use Ask AI, but cannot create, edit, comment or delete. Can still update their own profile, timezone and notification settings. |
 
 Rules that apply to everyone:
 - One person can hold several roles, for example Writer and Editor, and gets what each role allows. Viewer is the exception: it is never combined with another role.
 - Only the person assigned to a stage moves it forward. The assigned writer moves the writing stage; the assigned publisher moves the publishing stage.
-- Nobody reviews their own work. Approving or sending back is done by an editor or an admin who is not the person who did the work.
-- On social posts, the person assigned at the current stage acts. The reviewer must be an editor or an admin.
+- Nobody reviews their own work. Approving or sending back is done by an editor or an admin who is not the person who did the work. Reassigning a blog and approving it in the same save is refused, so you cannot hand your own draft to someone else and approve it.
+- On social posts, the person assigned at the current stage acts. The reviewer must be an editor or an admin, both when the post is created and when the reviewer is changed later. A Viewer cannot be given work.
 - Admins can step in on any stage when work is stuck.
 
 When someone becomes a Viewer, their unfinished blogs and active social posts move to the admin who made the change, who can then reassign them.
@@ -102,8 +112,17 @@ Flow:
 
 Key rule:
 - Publishing completion should not bypass writing completion and review checkpoint.
+- Publishing cannot start while writing is still open. Complete writing first; the app then starts the publishing stage for the assigned publisher.
 - If Actual Published Date is empty, it is auto-captured when publishing is marked complete.
 - Role nouns (`Writer`, `Publisher`, `Reviewer`) only appear when labeling a specific user acting in that role; stages and statuses use the pipeline nouns `Writing` / `Publishing`.
+- The Blogs list, the blog page and the Dashboard all show `Publishing` once a publisher has started, until the blog is published.
+
+### CardBoard (blog pipeline board)
+[CardBoard](/blogs/cardboard) shows every blog as a card in five columns: `Idea`, `Writing`, `Reviewing`, `Publishing`, `Published`. Drag a card to move it. The same rules apply as on the blog page:
+- Dropping a card from `Writing` on `Reviewing` submits the draft for review. Dropping a later card on `Reviewing` sends it back for revision.
+- Dropping a card back in its own column does nothing.
+- Moving to `Publishing` completes writing and starts publishing for the assigned publisher.
+- If a move is not yours to make, the board says so and nothing changes.
 
 ## 5) Daily execution rhythm
 1. Open [My Tasks](/tasks)
@@ -132,6 +151,13 @@ Inbox page basics:
 - Reads from the same server queue used by My Tasks and the dashboard snapshot, so counts stay aligned.
 - Each row deep-links to the underlying blog or social post detail page.
 - Archive/snooze are not available yet; dismiss an item by acting on it or waiting for its state to change.
+
+Rescheduling on the Calendar:
+- Drag a blog to another day, or use `Reschedule` in its side panel. A confirmation asks before anything changes, and warns when the new date is in the past.
+- After a move, the message `Moved to <date>` has an `Undo` button that puts back both the scheduled and target dates.
+- Moves save through the same checks as the blog page. If someone else changed the blog since your calendar loaded, the move is refused with `This blog changed since you loaded it. Refresh and try again.`
+- Published blogs keep their date: they cannot be dragged or rescheduled from the Calendar. Change the display date on the blog page instead.
+- Social posts cannot be dragged on the Calendar yet; change their scheduled date on the post.
 
 Calendar overview and top navigation:
 - Three view modes are available via the mode toggle: `Month` (default tile grid), `Week` (expanded tile grid), and `Stream` (spreadsheet-style infinite weeks).
@@ -178,11 +204,17 @@ Home page consistency rule:
   - Social advanced filters affect only social rows.
 - Search applies a short debounce so filtering stays smooth while typing on larger datasets.
 
+### Dashboard bulk edit
+- Select blogs with the row checkboxes, choose a writer, publisher, writing status or publishing status, and confirm in the preview.
+- Each blog gets the same checks as a single edit. If some blogs can't take the change, the rest are saved and the message says how many were not updated and why.
+- Slack gets one summary message for the whole bulk edit, listing the blogs and what changed, instead of one message per blog.
+
 ### Detail page section order
-Blog detail views:
-1. `Comments`
-2. `Links`
-3. `Assignment & Changes`
+Blog detail views (`Jump to` links):
+1. `Details`
+2. `Workflow`
+3. `Comments`
+4. `Assignment & Changes`
 
 Social post editor views:
 1. `Setup`
@@ -295,6 +327,11 @@ Content Relay uses an authored workspace hierarchy rather than a generic dashboa
 - Keep deployments on latest database migrations so dashboard/task queues remain responsive at higher data volume.
 - Protected pages require a valid signed-in session; if your session expires you’ll be redirected to [Login](/login) and can continue after signing in again.
 
+## 8a) If a page won't open or keeps loading
+- **Pages stay on grey loading blocks, or clicking a link sends you back to Home:** your network may be blocking the database address the app uses (`*.supabase.co`). Other websites still work, so it is easy to miss. Switch network (phone hotspot or VPN) and reload.
+- **Still stuck after switching network:** sign out from the account menu, sign back in, and reload.
+- **Only one record fails:** it may have been deleted, or you may not have access. Ask an admin.
+
 ## 9) Quick SOP card
 1. Open [My Tasks](/tasks)
 2. Work `Required by me`
@@ -339,21 +376,21 @@ Content Relay uses an authored workspace hierarchy rather than a generic dashboa
 5. Click blog title or "Open blog" button → Navigates to blog detail page
 
 ## 11) Slack workflow alerts
-|- Workflow updates are posted to `#content-ops-alerts`.
-|- Each Slack workflow alert includes a clickable `Open link:` line when the item is linkable.
-|- If app URL config is missing, links still work via fallback base URL: `https://sighthound-content-ops.vercel.app`.
-|- Link previews are intentionally suppressed to keep channel alerts compact.
-|- New blog/social comments also post to Slack with full comment text (multi-line), plus author and record context.
+- Workflow updates are posted to `#content-ops-alerts`.
+- Each alert shows the content type and site, the title, what happened, and who did it, followed by a link button such as `[Open blog]`, `[Open post]` or `[Submit link]`.
+- A Dashboard bulk edit posts one alert, `N blogs updated`, with what changed, the first 10 titles, and an `[Open blogs]` link.
+- If app URL config is missing, links still work via fallback base URL: `https://sighthound-content-ops.vercel.app`.
+- Link previews are intentionally suppressed to keep channel alerts compact.
+- New blog/social comments also post to Slack with full comment text (multi-line), plus author and record context.
 
-## 12) Optional read-only MCP access
-When an operator has enabled the remote MCP endpoint, a compatible MCP client can read Content Relay data from `https://<app-domain>/api/mcp`. Operators may also provide clients that cannot set bearer headers with the URL-secret endpoint `https://<app-domain>/api/mcp/s/<MCP_URL_SECRET>`. The available tools are:
-- `list_blogs` / `get_blog`
-- `list_social_posts` / `get_social_post`
-- `list_ideas`
-- `get_my_tasks`
+## 12) Claude connector (MCP)
+An admin can connect Claude (or another MCP client) to Content Relay. The connector acts as one configured Relay user, so it can only see and do what that user's role allows, and every change it makes shows that user in history and Slack.
 
-Both connection methods are read-only and use one operator-configured active profile for every caller, so access is limited to that profile’s permissions; the client cannot switch identities. Blog article text is not stored in Relay: use the returned `google_doc_url` for drafts, and note that article-text revision history is unavailable.
+What it can do:
+- **Read:** list and open blogs, social posts and ideas; list users; show `My Tasks`; list the changes it made (`list_mcp_changes`).
+- **Write (only when an operator turns writes on):** create and update blogs, move social posts through their stages, edit social briefs and assignments, save live links, comment, create and edit ideas, and delete ideas or unpublished social posts. Writes follow the same workflow rules as the app; deletes should be confirmed with you first. Blogs cannot be deleted through it.
+- Search matches titles and emails even when they contain punctuation, for example `Redactor 4.0: What's new` or a full email address.
 
-The URL-secret form places its credential in the request path. Vercel runtime logs may record that actual path; application-owned logs redact it as `/api/mcp/s/[redacted]`. Use this option only with that platform-log exposure understood and accepted. Never use a real credential when testing log behavior; use a fake Preview sentinel instead.
+Blog article text is not stored in Relay: use the blog's `google_doc_url` for the draft.
 
-Claude’s current custom-connector setup accepts a remote MCP URL and optional OAuth client credentials, but does not provide a static `Authorization: Bearer` header field. The bearer endpoint therefore requires a compatible client, while the URL-secret endpoint can be supplied as a URL-only connection. Do not enter the bearer token into OAuth fields. See `OPERATIONS.md` §14 for operator details and the URL-path logging trade-off.
+Operator details (endpoints, the bearer and URL-secret options, logging trade-offs) are in `OPERATIONS.md` §14.

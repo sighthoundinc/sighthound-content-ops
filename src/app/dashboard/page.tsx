@@ -1184,6 +1184,12 @@ export default function DashboardPage() {
         .from("social_posts")
         .select(selectWithOwnership);
 
+      // One retry for transient gateway failures (seen: a single 522 on a cold
+      // first load), so the dashboard does not drop to blogs-only for a blip.
+      if (error && !isMissingSocialOwnershipColumnsError(error)) {
+        ({ data, error } = await supabase.from("social_posts").select(selectWithOwnership));
+      }
+
       if (isMissingSocialOwnershipColumnsError(error)) {
         const fallback = await supabase.from("social_posts").select(selectLegacy);
         data = fallback.data as typeof data;
@@ -1210,7 +1216,11 @@ export default function DashboardPage() {
     ) as BlogRecord[];
     setBlogs(nextBlogs);
     if (socialPostsError) {
-      console.error("Dashboard social posts load failed:", socialPostsError);
+      console.error(
+        "Dashboard social posts load failed:",
+        socialPostsError.code,
+        socialPostsError.message
+      );
       setSocialPosts([]);
       setIsSocialLoadFailed(true);
     } else {

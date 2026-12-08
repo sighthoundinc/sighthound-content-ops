@@ -60,6 +60,7 @@ function NewBlogPageContent() {
   const [hasEdited, setHasEdited] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [prefilledIdeaId, setPrefilledIdeaId] = useState<string | null>(null);
+  const [refreshOfBlogId, setRefreshOfBlogId] = useState<string | null>(null);
   const [prefillNotice, setPrefillNotice] = useState<string | null>(null);
   const [convertedIdeaBlogId, setConvertedIdeaBlogId] = useState<string | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
@@ -104,7 +105,7 @@ function NewBlogPageContent() {
       const supabase = getSupabaseBrowserClient();
       const { data: ideaData, error: ideaError } = await supabase
         .from("blog_ideas")
-        .select("id,title,site,description,is_converted,converted_blog_id")
+        .select("id,title,site,description,is_converted,converted_blog_id,kind,refresh_of_blog_id")
         .eq("id", sourceIdeaId)
         .maybeSingle();
 
@@ -129,8 +130,11 @@ function NewBlogPageContent() {
       setSite(ideaData.site as BlogSite);
       setInitialComment((previous) => previous || ideaData.description || "");
       setPrefilledIdeaId(ideaData.id);
+      setRefreshOfBlogId(ideaData.kind === "refresh" ? ideaData.refresh_of_blog_id ?? null : null);
       setPrefillNotice(
-        "Idea converted to blog. Continue assigning writer and schedule."
+        ideaData.kind === "refresh"
+          ? "Refresh of a live post: it keeps the original URL and publish date. Continue assigning writer and schedule."
+          : "Idea converted to blog. Continue assigning writer and schedule."
       );
       setConvertedIdeaBlogId(null);
     };
@@ -250,6 +254,7 @@ function NewBlogPageContent() {
       scheduled_publish_date: scheduledPublishDate || null,
       display_published_date: finalDisplayPublishDate || null,
       target_publish_date: scheduledPublishDate || null,
+      ...(refreshOfBlogId ? { refresh_of_blog_id: refreshOfBlogId } : {}),
     };
     const createResponse = await fetch("/api/blogs", {
       method: "POST",

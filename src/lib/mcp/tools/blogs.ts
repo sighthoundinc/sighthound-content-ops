@@ -35,6 +35,7 @@ const listBlogsSchema = z
     scheduled_from: z.string().date().optional(),
     scheduled_to: z.string().date().optional(),
     is_archived: z.boolean().default(false),
+    kind: z.enum(["new", "refresh"]).optional(),
     search: z.string().trim().min(1).max(100).optional(),
     ...boundedPaginationSchema(),
   })
@@ -98,6 +99,7 @@ async function queryBlogs(
     .select(select, { count: "exact" })
     .eq("is_archived", input.is_archived);
   if (input.site) query = query.eq("site", input.site);
+  if (input.kind) query = query.eq("kind", input.kind);
   if (input.overall_status) query = query.eq("overall_status", input.overall_status);
   if (input.writer_id) query = query.eq("writer_id", input.writer_id);
   if (input.publisher_id) query = query.eq("publisher_id", input.publisher_id);

@@ -17,7 +17,8 @@ import {
 } from "@/lib/server-response-cache";
 import type { BlogRecord, SocialPostStatus } from "@/lib/types";
 
-type OverviewMetricBreakdown = { blogs: number; social: number };
+// refreshed: published refreshes of live posts, kept out of the blogs count.
+type OverviewMetricBreakdown = { blogs: number; social: number; refreshed?: number };
 type DashboardOverviewMetrics = {
   openWork: number;
   scheduledNextSevenDays: number;
@@ -184,7 +185,7 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
       awaitingReview: { blogs: 0, social: 0 },
       readyToPublish: { blogs: 0, social: 0 },
       awaitingLiveLink: { blogs: 0, social: 0 },
-      publishedLastSevenDays: { blogs: 0, social: 0 },
+      publishedLastSevenDays: { blogs: 0, social: 0, refreshed: 0 },
     };
 
     for (const blog of blogs) {
@@ -212,7 +213,11 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
       if (isPublished) {
         const publishedTimestamp = getBlogPublishDate(blog);
         if (publishedTimestamp && isInLastSevenDays(publishedTimestamp)) {
-          breakdown.publishedLastSevenDays.blogs += 1;
+          if (blog.kind === "refresh") {
+            breakdown.publishedLastSevenDays.refreshed = (breakdown.publishedLastSevenDays.refreshed ?? 0) + 1;
+          } else {
+            breakdown.publishedLastSevenDays.blogs += 1;
+          }
         }
       }
     }

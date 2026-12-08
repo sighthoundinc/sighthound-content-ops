@@ -26,6 +26,7 @@ import {
 import { isValidSocialLiveLink } from "@/lib/social-post-workflow";
 import type { AppPermissionKey } from "@/lib/types";
 import { unifiedEventToActivityRecord } from "@/lib/unified-events";
+import { resolveRefreshOf } from "@/lib/content-refresh";
 
 const SITES = ["sighthound.com", "redactor.com"] as const;
 const WRITER_STATUSES = [
@@ -60,7 +61,7 @@ const date = z.string().date();
 const SOCIAL_POST_RETURN_SELECT =
   "id,title,product,type,canva_url,canva_page,caption,platforms,scheduled_date,status,created_by,worker_user_id,reviewer_user_id,associated_blog_id,updated_at";
 const IDEA_RETURN_SELECT =
-  "id,title,site,description,created_by,created_at,is_converted,converted_blog_id";
+  "id,title,site,description,created_by,created_at,is_converted,converted_blog_id,kind,refresh_of_blog_id";
 
 class ToolUserError extends Error {}
 
@@ -314,7 +315,7 @@ export function registerWriteTools(
     name: "create_blog",
     title: "Create blog",
     description:
-      "Create a blog record (metadata only; article text stays in the Google Doc). Pass idea_id to convert an idea: the idea is marked converted and linked to the new blog.",
+      "Create a blog record (metadata only; article text stays in the Google Doc). Pass idea_id to convert an idea: the idea is marked converted and linked to the new blog. Pass refresh_of_blog_id (a published blog) to make an update of a live article: it keeps the original's URL, runs the normal workflow, and when published stamps last_updated_at on the original without changing its dates or URL. Converting a refresh idea does this automatically.",
     inputSchema: z
       .object({
         ...blogFields,
@@ -322,18 +323,23 @@ export function registerWriteTools(
         site: z.enum(SITES),
         slug: z.string().trim().min(1).optional(),
         idea_id: uuid.optional(),
+        refresh_of_blog_id: uuid.optional(),
       })
       .strict(),
     run: async ({ idea_id, ...input }) => {
       if (idea_id) {
         const { data: idea, error } = await context.adminClient
           .from("blog_ideas")
-          .select("id,is_converted")
+          .select("id,is_converted,kind,refresh_of_blog_id")
           .eq("id", idea_id)
           .maybeSingle();
         if (error) throw new Error("Database query failed.");
         if (!idea) throw new ToolUserError("Idea not found.");
         if (idea.is_converted) throw new ToolUserError("Idea is already converted to a blog.");
+        // A refresh idea converts into a refresh blog of the same original.
+        if (idea.kind === "refresh" && idea.refresh_of_blog_id && !input.refresh_of_blog_id) {
+          input.refresh_of_blog_id = idea.refresh_of_blog_id;
+        }
       }
       const result = await callRelayRoute(context, createBlogRoute, "/api/blogs", input);
       if (!idea_id) return result;
@@ -364,16 +370,46 @@ export function registerWriteTools(
         live_url: z.string().url().nullable().optional(),
         actual_published_at: z.string().nullable().optional(),
         is_archived: z.boolean().optional(),
+        // null turns a refresh back into a new post; an id links it as a refresh.
+        refresh_of_blog_id: uuid.nullable().optional(),
       })
       .strict(),
-    run: ({ blog_id, ...fields }) =>
-      callRelayRoute(
+    run: async ({ blog_id, refresh_of_blog_id, ...fields }) => {
+      if (refresh_of_blog_id !== undefined) {
+        let link: Record<string, unknown> = { kind: "new", refresh_of_blog_id: null };
+        if (refresh_of_blog_id) {
+          if (refresh_of_blog_id === blog_id) throw new ToolUserError("A blog cannot refresh itself.");
+          const { data: original, error } = await context.adminClient
+            .from("blogs")
+            .select("id,site,overall_status,live_url,kind")
+            .eq("id", refresh_of_blog_id)
+            .maybeSingle();
+          if (error) throw new Error("Database query failed.");
+          const resolved = resolveRefreshOf(original);
+          if ("error" in resolved) throw new ToolUserError(resolved.error);
+          link = { kind: "refresh", refresh_of_blog_id };
+        }
+        const { error } = await context.adminClient.from("blogs").update(link).eq("id", blog_id);
+        throwOnWriteError(error);
+      }
+      const rest = stripUndefined(fields);
+      if (Object.keys(rest).length === 0 && refresh_of_blog_id !== undefined) {
+        const { data, error } = await context.adminClient
+          .from("blogs")
+          .select("id,title,kind,refresh_of_blog_id,last_updated_at,overall_status")
+          .eq("id", blog_id)
+          .maybeSingle();
+        throwOnWriteError(error);
+        return { blog: data };
+      }
+      return callRelayRoute(
         context,
         transitionBlogRoute,
         `/api/blogs/${blog_id}/transition`,
-        stripUndefined(fields),
+        rest,
         blog_id
-      ),
+      );
+    },
   });
 
   registerWriteTool(server, context, {
@@ -598,19 +634,32 @@ export function registerWriteTools(
   registerWriteTool(server, context, {
     name: "create_idea",
     title: "Create idea",
-    description: "Add a blog idea.",
+    description: "Add a blog idea. Pass refresh_of_blog_id (a published blog on the same site) to make it a refresh of a live article instead of a new post.",
     permission: "create_idea",
     inputSchema: z
       .object({
         title: z.string().trim().min(1).max(300),
         site: z.enum(SITES),
         description: z.string().trim().max(5000).nullable().optional(),
+        refresh_of_blog_id: uuid.optional(),
       })
       .strict(),
-    run: async ({ title, site, description }) => {
+    run: async ({ title, site, description, refresh_of_blog_id }) => {
+      let refresh = {};
+      if (refresh_of_blog_id) {
+        const { data: original, error: loadError } = await context.adminClient
+          .from("blogs")
+          .select("id,site,overall_status,live_url,kind")
+          .eq("id", refresh_of_blog_id)
+          .maybeSingle();
+        if (loadError) throw new Error("Database query failed.");
+        const resolved = resolveRefreshOf(original, site);
+        if ("error" in resolved) throw new ToolUserError(resolved.error);
+        refresh = { kind: "refresh", refresh_of_blog_id };
+      }
       const { data, error } = await context.adminClient
         .from("blog_ideas")
-        .insert({ title, site, description: description || null, created_by: context.userId })
+        .insert({ title, site, description: description || null, created_by: context.userId, ...refresh })
         .select(IDEA_RETURN_SELECT)
         .maybeSingle();
       throwOnWriteError(error);

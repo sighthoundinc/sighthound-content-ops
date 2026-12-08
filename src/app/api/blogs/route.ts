@@ -11,6 +11,7 @@ import { POST as transitionBlog } from "@/app/api/blogs/[id]/transition/route";
 import { runAsMcpActor } from "@/lib/mcp/actor-context";
 import { recordInAppNotifications } from "@/lib/in-app-notify";
 import { emitWorkflowSlackEvent } from "@/lib/server-slack-emitter";
+import { resolveRefreshOf } from "@/lib/content-refresh";
 import type { PublisherStageStatus, WriterStageStatus } from "@/lib/types";
 
 const WRITER_STAGE_STATUSES = [
@@ -41,6 +42,7 @@ const createBlogPayloadSchema = z
     scheduled_publish_date: z.string().date().nullable().optional(),
     display_published_date: z.string().date().nullable().optional(),
     target_publish_date: z.string().date().nullable().optional(),
+    refresh_of_blog_id: z.string().uuid().optional(),
   })
   .strict();
 
@@ -124,9 +126,27 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
     payload.target_publish_date ??
     null;
 
+  let refreshFields = {};
+  if (payload.refresh_of_blog_id) {
+    const { data: original, error: originalError } = await auth.context.adminClient
+      .from("blogs")
+      .select("id,site,overall_status,live_url,kind")
+      .eq("id", payload.refresh_of_blog_id)
+      .maybeSingle();
+    if (originalError) {
+      return NextResponse.json({ error: "Couldn't load the blog to refresh." }, { status: 500 });
+    }
+    const resolved = resolveRefreshOf(original, payload.site);
+    if ("error" in resolved) {
+      return NextResponse.json({ error: resolved.error }, { status: 400 });
+    }
+    refreshFields = resolved.fields;
+  }
+
   const { data: createdRow, error: createError } = await auth.context.adminClient
     .from("blogs")
     .insert({
+      ...refreshFields,
       title: payload.title,
       slug: payload.slug ?? slugify(payload.title),
       site: payload.site,

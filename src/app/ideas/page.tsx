@@ -18,7 +18,7 @@ import { getUserRoles, isViewOnly } from "@/lib/roles";
 import { SITES } from "@/lib/status";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { formatDateInTimezone } from "@/lib/format-date";
-import type { BlogIdeaRecord, BlogSite, IdeaCommentRecord } from "@/lib/types";
+import type { BlogIdeaRecord, BlogRecord, BlogSite, ContentKind, IdeaCommentRecord } from "@/lib/types";
 import { UI_VOCAB } from "@/lib/ui-vocab";
 import { useAuth } from "@/providers/auth-provider";
 import { useAlerts } from "@/providers/alerts-provider";
@@ -27,6 +27,11 @@ function formatDateTime(value: string, timezone?: string | null) {
 }
 
 const IDEAS_CACHE_KEY = "ideas:list";
+
+const IDEA_SELECT =
+  "id,title,site,description,created_by,created_at,is_converted,converted_blog_id,kind,refresh_of_blog_id";
+
+type RefreshableBlog = Pick<BlogRecord, "id" | "title" | "site" | "live_url" | "display_published_date" | "published_at">;
 
 export default function IdeasPage() {
   const router = useRouter();
@@ -48,6 +53,11 @@ export default function IdeasPage() {
   const [title, setTitle] = useState("");
   const [site, setSite] = useState<BlogSite>("sighthound.com");
   const [description, setDescription] = useState("");
+  const [ideaKind, setIdeaKind] = useState<ContentKind>("new");
+  const [refreshOf, setRefreshOf] = useState<RefreshableBlog | null>(null);
+  const [blogSearch, setBlogSearch] = useState("");
+  const [publishedBlogs, setPublishedBlogs] = useState<RefreshableBlog[] | null>(null);
+  const [kindFilter, setKindFilter] = useState<"all" | ContentKind>("all");
   const [editingIdeaId, setEditingIdeaId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editSite, setEditSite] = useState<BlogSite>("sighthound.com");
@@ -71,7 +81,7 @@ export default function IdeasPage() {
     const supabase = getSupabaseBrowserClient();
     const { data, error: loadError } = await supabase
       .from("blog_ideas")
-      .select("id,title,site,description,created_by,created_at,is_converted,converted_blog_id")
+      .select(IDEA_SELECT)
       .order("created_at", { ascending: false });
 
     if (loadError) {
@@ -91,6 +101,40 @@ export default function IdeasPage() {
   }, []);
 
   useEffect(() => {
+    if (ideaKind !== "refresh" || publishedBlogs) return;
+    void getSupabaseBrowserClient()
+      .from("blogs")
+      .select("id,title,site,live_url,display_published_date,published_at")
+      .eq("overall_status", "published")
+      .eq("kind", "new")
+      .eq("is_archived", false)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .then(({ data, error: blogsError }) => {
+        if (blogsError) {
+          console.error("Published blogs load failed:", blogsError);
+          setError("Couldn't load published blogs. Please try again.");
+          return;
+        }
+        setPublishedBlogs((data ?? []) as RefreshableBlog[]);
+      });
+  }, [ideaKind, publishedBlogs]);
+
+  const blogMatches = useMemo(() => {
+    const term = blogSearch.trim().toLowerCase();
+    if (!publishedBlogs || !term) return [];
+    return publishedBlogs
+      .filter((blog) => blog.title.toLowerCase().includes(term) || (blog.live_url ?? "").toLowerCase().includes(term))
+      .slice(0, 8);
+  }, [blogSearch, publishedBlogs]);
+
+  const pickRefreshOf = (blog: RefreshableBlog) => {
+    setRefreshOf(blog);
+    setBlogSearch("");
+    setSite(blog.site);
+    setTitle((previous) => previous || `Refresh: ${blog.title}`);
+  };
+
+  useEffect(() => {
     if (!isLoading && !ideasLoadError) {
       writeClientCache(IDEAS_CACHE_KEY, ideas);
     }
@@ -104,8 +148,11 @@ export default function IdeasPage() {
   }, [error, showError]);
 
   const activeIdeas = useMemo(
-    () => ideas.filter((idea) => !idea.is_converted),
-    [ideas]
+    () =>
+      ideas.filter(
+        (idea) => !idea.is_converted && (kindFilter === "all" || (idea.kind ?? "new") === kindFilter)
+      ),
+    [ideas, kindFilter]
   );
 
   useEffect(() => {
@@ -175,10 +222,12 @@ export default function IdeasPage() {
     nextTitle,
     nextSite,
     nextDescription,
+    nextRefreshOfId = null,
   }: {
     nextTitle: string;
     nextSite: BlogSite;
     nextDescription: string;
+    nextRefreshOfId?: string | null;
   }) => {
     if (!user?.id) {
       setError("Please sign in to continue.");
@@ -201,8 +250,9 @@ export default function IdeasPage() {
         site: nextSite,
         description: nextDescription.trim() || null,
         created_by: user.id,
+        ...(nextRefreshOfId ? { kind: "refresh", refresh_of_blog_id: nextRefreshOfId } : {}),
       })
-      .select("id,title,site,description,created_by,created_at,is_converted,converted_blog_id")
+      .select(IDEA_SELECT)
       .single();
 
     if (insertError) {
@@ -222,10 +272,15 @@ export default function IdeasPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (ideaKind === "refresh" && !refreshOf) {
+      setError("Pick the published post to refresh.");
+      return;
+    }
     const didSave = await addIdea({
       nextTitle: title,
       nextSite: site,
       nextDescription: description,
+      nextRefreshOfId: ideaKind === "refresh" ? refreshOf?.id : null,
     });
     if (!didSave) {
       return;
@@ -233,6 +288,8 @@ export default function IdeasPage() {
     setTitle("");
     setSite("sighthound.com");
     setDescription("");
+    setIdeaKind("new");
+    setRefreshOf(null);
     setIsCreateModalOpen(false);
   };
 
@@ -283,7 +340,7 @@ export default function IdeasPage() {
         description: nextDescription.trim() || null,
       })
       .eq("id", ideaId)
-      .select("id,title,site,description,created_by,created_at,is_converted,converted_blog_id")
+      .select(IDEA_SELECT)
       .single();
 
     if (updateError) {
@@ -401,9 +458,23 @@ export default function IdeasPage() {
 
 
           <section className="space-y-3">
-            <h3 className="subsection-label">
-              Active Ideas
-            </h3>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="subsection-label">Active Ideas</h3>
+              <label className="flex items-center gap-2 text-sm text-navy-500">
+                Kind
+                <select
+                  value={kindFilter}
+                  onChange={(event) => {
+                    setKindFilter(event.target.value as "all" | ContentKind);
+                  }}
+                  className="focus-field rounded-md border border-[color:var(--sh-gray-200)] px-2 py-1 text-sm"
+                >
+                  <option value="all">All</option>
+                  <option value="new">New posts</option>
+                  <option value="refresh">Refreshes</option>
+                </select>
+              </label>
+            </div>
 
             {isLoading ? (
               <div className="space-y-3 rounded-lg border border-[color:var(--sh-gray-200)] p-4">
@@ -429,7 +500,14 @@ export default function IdeasPage() {
                 {activeIdeas.map((idea) => (
                   <li key={idea.id} className="rounded-md border border-[color:var(--sh-gray-200)] p-4">
                     <h4 className="text-base font-semibold text-ink">{idea.title}</h4>
-                    <p className="mt-1 text-sm text-navy-500">Site: {idea.site}</p>
+                    <p className="mt-1 text-sm text-navy-500">
+                      Site: {idea.site}
+                      {idea.kind === "refresh" ? (
+                        <span className="ml-2 rounded-full bg-[color:var(--sh-gray)] px-2 py-0.5 text-xs font-medium text-navy-500">
+                          Refresh
+                        </span>
+                      ) : null}
+                    </p>
                     <p className="mt-2 text-xs text-navy-500">
                       Added {formatDateTime(idea.created_at, profile?.timezone)}
                     </p>
@@ -564,6 +642,99 @@ export default function IdeasPage() {
               </div>
 
               <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
+                <fieldset className="flex gap-4 text-sm text-navy-500">
+                  <legend className="sr-only">Idea type</legend>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="idea-kind"
+                      checked={ideaKind === "new"}
+                      onChange={() => {
+                        setIdeaKind("new");
+                        setRefreshOf(null);
+                      }}
+                    />
+                    New post
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="idea-kind"
+                      checked={ideaKind === "refresh"}
+                      onChange={() => {
+                        setIdeaKind("refresh");
+                      }}
+                    />
+                    Refresh an existing post
+                  </label>
+                </fieldset>
+                {ideaKind === "refresh" ? (
+                  refreshOf ? (
+                    <div className="rounded-md border border-[color:var(--sh-gray-200)] p-3 text-sm">
+                      <p className="font-medium text-ink">{refreshOf.title}</p>
+                      {refreshOf.live_url ? (
+                        <a
+                          href={refreshOf.live_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block break-all text-navy-500 underline"
+                        >
+                          {refreshOf.live_url}
+                        </a>
+                      ) : null}
+                      <p className="mt-1 text-xs text-navy-500">
+                        Published {refreshOf.display_published_date ?? refreshOf.published_at?.slice(0, 10) ?? "date unknown"}.
+                        The refresh keeps this URL and date and shows an Updated line.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setRefreshOf(null);
+                        }}
+                      >
+                        Pick a different post
+                      </Button>
+                    </div>
+                  ) : (
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium text-navy-500">
+                        Published post to refresh
+                      </span>
+                      <input
+                        value={blogSearch}
+                        onChange={(event) => {
+                          setBlogSearch(event.target.value);
+                        }}
+                        placeholder={publishedBlogs ? "Search by title or URL" : "Loading published posts…"}
+                        className="focus-field w-full rounded-md border border-[color:var(--sh-gray-200)] px-3 py-2 text-sm"
+                      />
+                      {blogMatches.length > 0 ? (
+                        <ul className="mt-1 max-h-56 overflow-auto rounded-md border border-[color:var(--sh-gray-200)]">
+                          {blogMatches.map((blog) => (
+                            <li key={blog.id}>
+                              <button
+                                type="button"
+                                className="w-full px-3 py-2 text-left text-sm hover:bg-[color:var(--sh-gray)]"
+                                onClick={() => {
+                                  pickRefreshOf(blog);
+                                }}
+                              >
+                                <span className="block text-ink">{blog.title}</span>
+                                <span className="block break-all text-xs text-navy-500">
+                                  {blog.site} · {blog.live_url ?? "no live URL"}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : blogSearch.trim() && publishedBlogs ? (
+                        <p className="mt-1 text-xs text-navy-500">No published posts match.</p>
+                      ) : null}
+                    </label>
+                  )
+                ) : null}
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-navy-500">Title</span>
                   <input
@@ -580,6 +751,7 @@ export default function IdeasPage() {
                   <span className="mb-1 block text-sm font-medium text-navy-500">Website</span>
                   <select
                     value={site}
+                    disabled={Boolean(refreshOf)}
                     onChange={(event) => {
                       setSite(event.target.value as BlogSite);
                     }}

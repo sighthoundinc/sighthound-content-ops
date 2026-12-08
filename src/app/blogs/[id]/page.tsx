@@ -1225,7 +1225,16 @@ export default function BlogDetailPage() {
           />
           <DataPageHeader
             title={blog.title}
-            description={`${blog.site} \u2022 Created ${formatDateInTimezone(blog.created_at, profile?.timezone)}`}
+            description={[
+              blog.site,
+              `Created ${formatDateInTimezone(blog.created_at, profile?.timezone)}`,
+              blog.kind === "refresh" ? "Refresh of a live post (keeps its URL and publish date)" : null,
+              blog.last_updated_at
+                ? `Refreshed ${formatDateInTimezone(blog.last_updated_at, profile?.timezone)}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" \u2022 ")}
             primaryAction={
               <div className="flex flex-wrap items-center gap-3">
                 <PresenceBubbles users={presenceOthers} />
@@ -1234,6 +1243,17 @@ export default function BlogDetailPage() {
                 ) : (
                   <StatusBadge status={blog.overall_status} />
                 )}
+                {blog.kind === "refresh" && blog.refresh_of_blog_id ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      router.push(`/blogs/${blog.refresh_of_blog_id}`);
+                    }}
+                  >
+                    View original
+                  </Button>
+                ) : null}
                 <SlackMuteButton contentId={blog.id} />
                 <Button
                   variant="secondary"

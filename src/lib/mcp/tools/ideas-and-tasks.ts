@@ -28,6 +28,7 @@ const listIdeasSchema = z
   .object({
     site: z.enum(["sighthound.com", "redactor.com"]).optional(),
     is_converted: z.boolean().optional(),
+    kind: z.enum(["new", "refresh"]).optional(),
     search: z.string().trim().min(1).max(100).optional(),
     ...boundedPaginationSchema(),
   })
@@ -76,7 +77,7 @@ export function registerIdeaAndTaskTools(
     name: "list_ideas",
     title: "List ideas",
     description:
-      "List confirmed blog-idea metadata, with optional site, converted-state, and title search filters. Results are paginated (maximum 100 per page).",
+      "List confirmed blog-idea metadata, with optional site, converted-state, kind (new or refresh), and title search filters. Results are paginated (maximum 100 per page).",
     inputSchema: listIdeasSchema,
     permission: "view_ideas",
     context,
@@ -92,13 +93,14 @@ export function registerIdeaAndTaskTools(
       let query = context.adminClient
         .from("blog_ideas")
         .select(
-          "id,title,site,description,created_by,created_at,is_converted,converted_blog_id",
+          "id,title,site,description,created_by,created_at,is_converted,converted_blog_id,kind,refresh_of_blog_id",
           { count: "exact" }
         );
       if (input.site) query = query.eq("site", input.site);
       if (input.is_converted !== undefined) {
         query = query.eq("is_converted", input.is_converted);
       }
+      if (input.kind) query = query.eq("kind", input.kind);
       if (input.search) {
         const literalSearch = input.search.replace(/[\\%_*]/g, " ");
         query = query.ilike("title", `%${literalSearch}%`);

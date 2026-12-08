@@ -65,10 +65,12 @@ import {
   segmentedControlItemClass,
 } from "@/lib/segmented-control";
 import { getSiteBadgeClasses, getSiteLabel, getSiteShortLabel } from "@/lib/site";
+import { CONTENT_KIND_LABELS } from "@/lib/content-refresh";
 import type {
   BlogHistoryRecord,
   BlogRecord,
   BlogSite,
+  ContentKind,
   ProfileRecord,
   PublisherStageStatus,
   WriterStageStatus,
@@ -361,6 +363,7 @@ function BlogLibraryPageContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<LibraryStatusFilter>("published");
   const [siteFilter, setSiteFilter] = useState<LibrarySiteFilter>("all");
+  const [kindFilter, setKindFilter] = useState<"all" | ContentKind>("all");
   const [writerStatusFilter, setWriterStatusFilter] = useState<LibraryWriterStatusFilter>("all");
   const [publisherStatusFilter, setPublisherStatusFilter] =
     useState<LibraryPublisherStatusFilter>("all");
@@ -469,6 +472,7 @@ function BlogLibraryPageContent() {
     rowLimit,
     searchQuery,
     siteFilter,
+    kindFilter,
     sortDirection,
     sortField,
     statusFilter,
@@ -666,6 +670,9 @@ function BlogLibraryPageContent() {
       if (siteFilter !== "all" && blog.site !== siteFilter) {
         return false;
       }
+      if (kindFilter !== "all" && (blog.kind ?? "new") !== kindFilter) {
+        return false;
+      }
       if (writerStatusFilter !== "all" && blog.writer_status !== writerStatusFilter) {
         return false;
       }
@@ -686,7 +693,7 @@ function BlogLibraryPageContent() {
 
       return true;
     });
-  }, [blogs, publisherStatusFilter, searchQuery, siteFilter, statusFilter, writerStatusFilter]);
+  }, [blogs, kindFilter, publisherStatusFilter, searchQuery, siteFilter, statusFilter, writerStatusFilter]);
 
   const sortedBlogs = useMemo(() => {
     if (sortField === "none") {
@@ -760,6 +767,7 @@ function BlogLibraryPageContent() {
     searchQuery.trim().length > 0 ||
     statusFilter !== "published" ||
     siteFilter !== "all" ||
+    kindFilter !== "all" ||
     writerStatusFilter !== "all" ||
     publisherStatusFilter !== "all";
   const hasNoResults = !isLoading && sortedBlogs.length === 0;
@@ -805,6 +813,15 @@ function BlogLibraryPageContent() {
                 title={blog.title}
               >
                 {blog.title}
+                {blog.kind === "refresh" ? (
+                  <span className="ml-2 rounded-full bg-[color:var(--sh-gray)] px-2 py-0.5 text-xs font-medium text-navy-500">
+                    Refresh
+                  </span>
+                ) : blog.last_updated_at ? (
+                  <span className="ml-2 rounded-full bg-[color:var(--sh-gray)] px-2 py-0.5 text-xs font-medium text-navy-500">
+                    Refreshed {blog.last_updated_at.slice(0, 10)}
+                  </span>
+                ) : null}
               </Link>
             );
           }
@@ -912,6 +929,15 @@ function BlogLibraryPageContent() {
             },
           }
         : null,
+      kindFilter !== "all"
+        ? {
+            id: "kind",
+            label: `Kind: ${CONTENT_KIND_LABELS[kindFilter]}`,
+            onRemove: () => {
+              setKindFilter("all");
+            },
+          }
+        : null,
       writerStatusFilter !== "all"
         ? {
             id: "writer",
@@ -940,6 +966,7 @@ function BlogLibraryPageContent() {
         : null,
     ].filter((pill) => pill !== null),
     [
+      kindFilter,
       publisherStatusFilter,
       searchQuery,
       siteFilter,
@@ -952,6 +979,7 @@ function BlogLibraryPageContent() {
     setSearchQuery("");
     setStatusFilter("published");
     setSiteFilter("all");
+    setKindFilter("all");
     setWriterStatusFilter("all");
     setPublisherStatusFilter("all");
     setSortField("published_date");
@@ -1367,6 +1395,19 @@ function BlogLibraryPageContent() {
                         {option.label}
                       </option>
                     ))}
+                  </select>
+                </DataPageFilterField>
+                <DataPageFilterField label="Kind">
+                  <select
+                    value={kindFilter}
+                    onChange={(event) => {
+                      setKindFilter(event.target.value as "all" | ContentKind);
+                    }}
+                    className="focus-field w-full rounded-md border border-[color:var(--sh-gray-200)] bg-white px-3 py-2 text-sm text-navy-500"
+                  >
+                    <option value="all">All Kinds</option>
+                    <option value="new">New</option>
+                    <option value="refresh">Refresh</option>
                   </select>
                 </DataPageFilterField>
                 <DataPageFilterField label="Writer Status">

@@ -696,7 +696,7 @@ describe("Content Relay read-only MCP endpoint", () => {
       (call) => call.table === "blog_ideas" && call.method === "select"
     );
     expect(selectCall?.args[0]).toBe(
-      "id,title,site,description,created_by,created_at,is_converted,converted_blog_id"
+      "id,title,site,description,created_by,created_at,is_converted,converted_blog_id,kind,refresh_of_blog_id"
     );
     expect(String(selectCall?.args[0])).not.toContain("updated_at");
   });

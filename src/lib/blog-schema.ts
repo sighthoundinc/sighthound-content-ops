@@ -27,7 +27,11 @@ export function isMissingBlogDateColumnsError(
     text.includes("scheduled_publish_date") ||
     text.includes("display_published_date") ||
     text.includes("actual_published_at") ||
-    text.includes("published_at");
+    text.includes("published_at") ||
+    // Refresh columns: fall back to the legacy select until that migration runs.
+    text.includes("blogs.kind") ||
+    text.includes("refresh_of_blog_id") ||
+    text.includes("last_updated_at");
   const isMissingColumnSignal =
     code === "42703" ||
     code === "PGRST204" ||

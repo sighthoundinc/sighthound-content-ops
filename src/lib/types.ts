@@ -131,6 +131,8 @@ export interface ProfileRecord {
   updated_at: string;
 }
 
+export type ContentKind = "new" | "refresh";
+
 export interface BlogRecord {
   id: string;
   title: string;
@@ -156,6 +158,9 @@ export interface BlogRecord {
   publisher_reviewed_by: string | null;
   publisher_reviewed_at: string | null;
   is_archived: boolean;
+  kind?: ContentKind;
+  refresh_of_blog_id?: string | null;
+  last_updated_at?: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -221,6 +226,8 @@ export interface BlogIdeaRecord {
   created_at: string;
   is_converted: boolean;
   converted_blog_id: string | null;
+  kind?: ContentKind;
+  refresh_of_blog_id?: string | null;
 }
 
 export interface IdeaCommentRecord {

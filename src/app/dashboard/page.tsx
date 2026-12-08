@@ -449,7 +449,7 @@ const DASHBOARD_LENS_ORDER: DashboardLens[] = [
   "awaiting_live_link",
   "published_recent",
 ];
-type DashboardOverviewMetricBreakdown = { blogs: number; social: number };
+type DashboardOverviewMetricBreakdown = { blogs: number; social: number; refreshed?: number };
 type DashboardOverviewMetrics = {
   openWork: number;
   scheduledNextSevenDays: number;
@@ -502,7 +502,7 @@ const METRIC_TOOLTIPS: Record<MetricFilterKey, string> = {
   awaiting_live_link:
     "Social posts in Awaiting Live Link with no saved live link yet.",
   published_last_7_days:
-    "Items published in the last 7 days. Blogs use published timestamp; social uses status transition to Published.",
+    "Items published in the last 7 days. Blogs use published timestamp; social uses status transition to Published. Refreshes of live posts are shown separately and not counted as new.",
 };
 const INFORMATIONAL_METRIC_KEYS: MetricFilterKey[] = [
   "open_work",
@@ -4089,7 +4089,9 @@ export default function DashboardPage() {
           </Tooltip>
         </div>
         <p className={getOverviewMetricBreakdownClass(isActive)}>
-          Blogs: {metricBreakdown.blogs} · Social: {metricBreakdown.social}
+          {metricBreakdown.refreshed
+            ? `New blogs: ${metricBreakdown.blogs} · Refreshed: ${metricBreakdown.refreshed} · Social: ${metricBreakdown.social}`
+            : `Blogs: ${metricBreakdown.blogs} · Social: ${metricBreakdown.social}`}
         </p>
         <p className={getOverviewMetricValueClass(isActive)}>{metricTotal}</p>
       </button>

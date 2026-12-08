@@ -101,8 +101,8 @@ serve(async (request) => {
             channel: marketingChannel,
             text,
             ...(postAt ? { post_at: postAt } : {}),
-            // reply_broadcast keeps threaded updates visible in the channel.
-            ...(threadTs ? { thread_ts: threadTs, reply_broadcast: true } : {}),
+            // Later updates stay inside the item's thread, not the channel.
+            ...(threadTs ? { thread_ts: threadTs } : {}),
             ...SLACK_DELIVERY_FLAGS,
           }
         );

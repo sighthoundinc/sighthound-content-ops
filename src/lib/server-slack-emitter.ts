@@ -3,6 +3,7 @@ import {
   isSlackAlertEnabled,
   loadSlackSettings,
 } from "@/lib/slack-events";
+import { loadSlackCard } from "@/lib/slack-card";
 import { recordInAppNotifications } from "@/lib/in-app-notify";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -152,9 +153,7 @@ export async function emitWorkflowSlackEvent(
   });
 
   const settings = await loadSlackSettings(adminClient);
-  if (!isSlackAlertEnabled(settings, input.eventType)) {
-    return;
-  }
+  const enabled = isSlackAlertEnabled(settings, input.eventType);
 
   // Bulk and digest messages cover many items, so no per-item mute or thread.
   const contentId =
@@ -172,6 +171,12 @@ export async function emitWorkflowSlackEvent(
     if (data?.muted) return;
     threadTs = data?.thread_ts ?? undefined;
   }
+  // A switched-off event still refreshes an existing card so its status is true.
+  if (!enabled && !threadTs) return;
+  const card = contentId
+    ? await loadSlackCard(adminClient, socialPostId ? "social" : "blog", contentId)
+    : undefined;
+  if (!enabled && !card) return;
   const postAt = isDigest ? undefined : await getQuietHoursPostAt(adminClient, settings);
 
   const profileIds = Array.from(
@@ -222,6 +227,8 @@ export async function emitWorkflowSlackEvent(
         note: input.note ?? undefined,
         threadTs,
         postAt,
+        card,
+        updateOnly: !enabled,
         itemTitles: input.itemTitles,
         changeSummary: input.changeSummary,
       },

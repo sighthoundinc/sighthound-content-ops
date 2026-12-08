@@ -1,6 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import {
+  buildCard,
   buildMessage,
   isKnownEventType,
   normalizeAppUrl,
@@ -90,27 +91,70 @@ serve(async (request) => {
     let delivered = false;
     let ts: string | undefined;
 
+    // updateOnly refreshes an existing card; it must never post anything.
+    const updateOnly = payload.updateOnly === true;
+
     if (botToken) {
       try {
         const postAt = Number(payload.postAt) || undefined;
-        const threadTs = typeof payload.threadTs === "string" ? payload.threadTs : undefined;
-        const sent = await callSlackApi(
-          botToken,
-          postAt ? "chat.scheduleMessage" : "chat.postMessage",
-          {
-            channel: marketingChannel,
-            text,
-            ...(postAt ? { post_at: postAt } : {}),
-            // Later updates stay inside the item's thread, not the channel.
-            ...(threadTs ? { thread_ts: threadTs } : {}),
-            ...SLACK_DELIVERY_FLAGS,
+        const card = payload.card ? buildCard(payload, { fallbackAppUrl }) : null;
+        // The app stores our `ts` untouched. It is "<channel id>|<message ts>"
+        // because chat.update needs the id, and the env may hold a #name.
+        const stored = typeof payload.threadTs === "string" ? payload.threadTs.split("|") : [];
+        let root: string | undefined = stored.at(-1);
+        let channelId: string | undefined = stored.length > 1 ? stored[0] : undefined;
+        const send = async (message: string, threadTs?: string) => {
+          const sent = await callSlackApi(
+            botToken,
+            postAt ? "chat.scheduleMessage" : "chat.postMessage",
+            {
+              channel: marketingChannel,
+              text: message,
+              ...(postAt ? { post_at: postAt } : {}),
+              // Later updates stay inside the item's thread, not the channel.
+              ...(threadTs ? { thread_ts: threadTs } : {}),
+              ...SLACK_DELIVERY_FLAGS,
+            }
+          );
+          channelId = sent.channel ?? channelId;
+          return sent;
+        };
+
+        if (!updateOnly) {
+          let rootIsNew = false;
+          if (card && !root && !postAt) {
+            root = (await send(card)).ts;
+            ts = `${channelId}|${root}`;
+            rootIsNew = true;
+            delivered = true;
           }
-        );
-        ts = sent.ts;
-        delivered = true;
+          const update = buildMessage(payload, { fallbackAppUrl, inThread: Boolean(card) });
+          // A scheduled first message has no thread yet, so it carries both.
+          const sent = await send(card && !root ? `${card}\n\n${update}` : update, root);
+          if (!root && sent.ts) ts = `${channelId}|${sent.ts}`;
+          delivered = true;
+          if (rootIsNew) root = undefined; // already current, nothing to refresh
+        }
+
+        if (card && root) {
+          try {
+            await callSlackApi(botToken, "chat.update", {
+              channel: channelId ?? marketingChannel,
+              ts: root,
+              text: card,
+              ...SLACK_DELIVERY_FLAGS,
+            });
+          } catch (error) {
+            console.error("Could not refresh the item card", error);
+          }
+        }
       } catch (error) {
         console.error("Could not send channel notification", error);
       }
+    }
+
+    if (updateOnly) {
+      delivered = true;
     }
 
     if (!delivered && webhookUrl) {

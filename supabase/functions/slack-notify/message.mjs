@@ -339,7 +339,8 @@ export function buildMessage(payload, options = {}) {
     const parts = [headerLine, commentActionLine];
     if (!payload.hideCommentBody) parts.push(quotedBody);
     if (openLine) parts.push(openLine);
-    return parts.join("\n");
+    // Inside a thread the card above already names the item.
+    return parts.slice(options.inThread ? 1 : 0).join("\n");
   }
 
   const assignedTo = escapeHeaderTitle(resolveAssignedTo(payload));
@@ -357,7 +358,48 @@ export function buildMessage(payload, options = {}) {
   const note = normalizeCommentBody(payload.note, 500);
   if (note) parts.push(blockquoteCommentBody(escapeHeaderTitle(note)));
   if (openLine) parts.push(openLine);
-  return parts.join("\n");
+  return parts.slice(options.inThread ? 1 : 0).join("\n");
+}
+
+function formatDay(value) {
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? null
+    : date.toLocaleDateString("en-US", {
+        timeZone: "UTC",
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+}
+
+// The thread's first message: what the item is, who is on it, when it is due.
+export function buildCard(payload, options = {}) {
+  const card = payload.card;
+  const clean = (value) => escapeHeaderTitle(normalizeTitle(value));
+  const appUrl = resolveAppUrl({ fallbackAppUrl: options.fallbackAppUrl });
+  const isSocial = Boolean(payload.socialPostId);
+  const kind = isSocial
+    ? ["Social post", clean(card.product), (card.platforms ?? []).map(clean).join(", ")]
+    : ["Blog", canonicalizeSite(payload.site) === "RED" ? "Redactor" : "Sighthound"];
+  const people = (card.people ?? [])
+    .map(([role, name]) => `${clean(role)}: ${clean(name)}`)
+    .join("  \u00b7  ");
+  const openLine = buildOpenLinkLine(
+    isSocial ? "social_post_created" : "blog_created",
+    buildDeepLink(payload, appUrl)
+  );
+  return [
+    `*${clean(payload.title)}*`,
+    kind.filter(Boolean).join("  \u00b7  "),
+    `Status: *${clean(card.status)}*`,
+    people,
+    `Publish date: ${(card.date && formatDay(card.date)) || "Not scheduled"}`,
+    openLine,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 export const SLACK_DELIVERY_FLAGS = Object.freeze({

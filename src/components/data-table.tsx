@@ -2,6 +2,7 @@ import { cn } from "@/lib/utils";
 import { getWorkflowRowClassName } from "@/lib/table-row-tones";
 import { AppIcon, type AppIconName } from "@/lib/icons";
 import { readDensitySync } from "@/hooks/useDensityPreference";
+import { updateSelectionById } from "@/components/data-table-selection";
 import {
   getTableBodyCellClass,
   TABLE_BASE_CLASS,
@@ -50,6 +51,12 @@ export interface DataTableProps<TData> {
   selectedIndices?: Set<number>;
   /** Callback when row selection changes */
   onSelectionChange?: (indices: Set<number>) => void;
+  /** Stable identifier for rows when selection should survive data reordering */
+  getRowId?: (item: TData) => string;
+  /** Set of selected row IDs used with getRowId */
+  selectedRowIds?: Set<string>;
+  /** Callback when stable row-ID selection changes */
+  onRowIdsSelectionChange?: (rowIds: Set<string>) => void;
   /** Callback when a row is clicked */
   onRowClick?: (item: TData, index: number) => void;
   /** Index of currently active row */
@@ -89,6 +96,9 @@ export function DataTable<TData>({
   showSelection = false,
   selectedIndices = new Set(),
   onSelectionChange,
+  getRowId,
+  selectedRowIds = new Set(),
+  onRowIdsSelectionChange,
   onRowClick,
   activeIndex,
   density,
@@ -99,13 +109,29 @@ export function DataTable<TData>({
   const effectiveDensity = density ?? readDensitySync();
   const bodyCellClass = getTableBodyCellClass(effectiveDensity);
   const visibleColumns = columns.filter((col) => col.visible !== false);
-  const allVisibleSelected =
-    visibleColumns.length > 0 &&
-    selectedIndices.size > 0 &&
-    selectedIndices.size === data.length;
-  const someSelected = selectedIndices.size > 0 && !allVisibleSelected;
+  const allVisibleSelected = getRowId
+    ? data.length > 0 &&
+      data.every((item) => selectedRowIds.has(getRowId(item)))
+    : visibleColumns.length > 0 &&
+      selectedIndices.size > 0 &&
+      selectedIndices.size === data.length;
+  const someSelected = getRowId
+    ? data.some((item) => selectedRowIds.has(getRowId(item))) &&
+      !allVisibleSelected
+    : selectedIndices.size > 0 && !allVisibleSelected;
 
   const handleToggleAll = (checked: boolean) => {
+    if (getRowId) {
+      if (!onRowIdsSelectionChange) return;
+      onRowIdsSelectionChange(
+        updateSelectionById(
+          selectedRowIds,
+          data.map((item) => getRowId(item)),
+          checked
+        )
+      );
+      return;
+    }
     if (!onSelectionChange) return;
 
     if (checked) {
@@ -119,6 +145,13 @@ export function DataTable<TData>({
   };
 
   const handleToggleSingle = (index: number, checked: boolean) => {
+    if (getRowId) {
+      if (!onRowIdsSelectionChange) return;
+      onRowIdsSelectionChange(
+        updateSelectionById(selectedRowIds, [getRowId(data[index])], checked)
+      );
+      return;
+    }
     if (!onSelectionChange) return;
 
     const newSelection = new Set(selectedIndices);
@@ -249,7 +282,9 @@ export function DataTable<TData>({
             </tr>
           ) : (
             data.map((item, index) => {
-              const isSelected = selectedIndices.has(index);
+              const isSelected = getRowId
+                ? selectedRowIds.has(getRowId(item))
+                : selectedIndices.has(index);
               const isActive = activeIndex === index;
               const defaultRowClass = getWorkflowRowClassName(
                 item,
@@ -259,7 +294,7 @@ export function DataTable<TData>({
 
               return (
                 <tr
-                  key={index}
+                  key={getRowId ? getRowId(item) : index}
                   className={cn(
                     "cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
                     rowClassName

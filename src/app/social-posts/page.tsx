@@ -1970,8 +1970,15 @@ function SocialPostsPageContent() {
         return;
       }
       if (!data) {
+        const { data: current } = await supabase
+          .from("social_posts")
+          .select("updated_at")
+          .eq("id", activePost.id)
+          .maybeSingle();
         setPanelError(
-          "This post changed since you opened the list. Close this panel, reload the page and try again."
+          current && String(current.updated_at) === activePost.updated_at
+            ? "You don't have permission to edit this post."
+            : "This post changed since you opened the list. Close this panel, reload the page and try again."
         );
         setIsPanelSaving(false);
         return;

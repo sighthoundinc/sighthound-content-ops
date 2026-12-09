@@ -415,6 +415,20 @@ describe("blog completion gates", () => {
   });
 });
 
+describe("live URL gate scope", () => {
+  test("an unrelated edit to an already-published blog is not blocked", async () => {
+    db.state.record = {
+      id: base.id, writer_id: "worker", publisher_id: "publisher", title: "Old",
+      writer_status: "completed", publisher_status: "completed", live_url: null,
+      google_doc_url: "https://docs.google.com/document/d/x",
+      updated_at: "2026-03-08T12:00:00.000Z",
+    };
+    actor("publisher", "publisher");
+    const result = await call(blogTransition, { title: "New title" });
+    expect(result.status).toBe(200);
+  });
+});
+
 describe("blog publishing send-back", () => {
   const record = {
     id: base.id, writer_id: "worker", publisher_id: "publisher",

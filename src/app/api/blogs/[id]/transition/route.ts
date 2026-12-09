@@ -326,7 +326,15 @@ export const POST = withApiContract(async function POST(
   }
   // The database also refuses this; say why instead of failing with a 500.
   const nextLiveUrl = payload.live_url !== undefined ? payload.live_url : blog.live_url;
-  if (nextPublisherStatus === "completed" && !nextLiveUrl?.trim()) {
+  // Only when publishing is being completed (or the URL cleared), so an
+  // unrelated edit to an already-published blog is never blocked.
+  const publisherJustCompleted =
+    nextPublisherStatus === "completed" && blog.publisher_status !== "completed";
+  if (
+    nextPublisherStatus === "completed" &&
+    (publisherJustCompleted || payload.live_url !== undefined) &&
+    !nextLiveUrl?.trim()
+  ) {
     return NextResponse.json(
       { error: "Add the live URL before marking publishing complete." },
       { status: 400 }

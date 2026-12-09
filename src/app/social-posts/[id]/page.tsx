@@ -732,6 +732,21 @@ export default function SocialPostEditorPage() {
         return false;
       }
       if (!data) {
+        // No row: either the post changed, or access rules refused the save.
+        const { data: current } = await supabase
+          .from("social_posts")
+          .select("updated_at")
+          .eq("id", post.id)
+          .maybeSingle();
+        if (current && String(current.updated_at) === post.updated_at) {
+          updateStatus(statusId, {
+            type: "error",
+            message: "You don't have permission to edit this post.",
+          });
+          setIsPostStale(true);
+          setIsSaving(false);
+          return false;
+        }
         setIsPostStale(true);
         updateStatus(statusId, {
           type: "error",
@@ -900,8 +915,12 @@ export default function SocialPostEditorPage() {
         return false;
       }
 
-      // Keep the server's version stamp so the next save passes its check.
+      // Keep the server's version stamp so the next save passes its check;
+      // without one, reload rather than keep a stamp known to be wrong.
       const savedPost = responsePayload.post as { updated_at?: unknown } | undefined;
+      if (typeof savedPost?.updated_at !== "string") {
+        void loadPost();
+      }
       setPost((previous) =>
         previous
           ? {
@@ -1728,6 +1747,9 @@ export default function SocialPostEditorPage() {
     }
     const previousStatus = post.status;
     const reopened = payload.post as { updated_at?: unknown } | undefined;
+    if (typeof reopened?.updated_at !== "string") {
+      void loadPost();
+    }
     setPost((previous) =>
       previous
         ? {

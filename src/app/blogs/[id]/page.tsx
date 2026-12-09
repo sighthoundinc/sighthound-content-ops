@@ -861,8 +861,9 @@ export default function BlogDetailPage() {
     if (!form || !blog || !canSendPublishingBack) {
       return;
     }
+    // Only the stage: a reviewer may not edit the live URL.
     await updateBlog(
-      { publisher_status: "in_progress", live_url: form.live_url.trim() || null },
+      { publisher_status: "in_progress" },
       "Publishing sent back to the publisher."
     );
   };

@@ -339,6 +339,10 @@ export function AppShell({
     }
     quickCreateItemRefs.current[activeQuickCreateIndex]?.focus();
   }, [activeQuickCreateIndex, isQuickCreateOpen]);
+  // When a key was last typed into a text field. After an Ask AI answer or a
+  // locked field, focus falls back to the page and the next typed letters
+  // would otherwise count as navigation shortcuts.
+  const lastFieldKeyAtRef = useRef(0);
   const executeQuickCreateItem = useCallback(
     (item: QuickCreateItem) => {
       setIsQuickCreateOpen(false);
@@ -380,6 +384,10 @@ export function AppShell({
         target?.tagName === "SELECT" ||
         target?.isContentEditable;
 
+      if (isTypingField) {
+        lastFieldKeyAtRef.current = Date.now();
+      }
+
       if (event.key === "/") {
         if (isTypingField) {
           return;
@@ -416,6 +424,16 @@ export function AppShell({
           }
           return;
         }
+        return;
+      }
+
+      // Single-key shortcuts only when nothing is being typed or answered:
+      // no panel or dialog open, and no typing in the last two seconds.
+      const overlayOpen =
+        isNotificationPanelOpen ||
+        isProfileMenuOpen ||
+        Boolean(document.querySelector('[aria-modal="true"]'));
+      if (overlayOpen || Date.now() - lastFieldKeyAtRef.current < 2000) {
         return;
       }
 

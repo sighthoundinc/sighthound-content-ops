@@ -42,6 +42,7 @@ type NavItem = { href: string; label: string; icon: AppIconName };
 const ENTRY_POINT_NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "home" },
   { href: "/tasks", label: "My Tasks", icon: "task" },
+  { href: "/inbox", label: "Inbox", icon: "bell" },
 ];
 
 const CONTENT_WORKFLOW_NAV_ITEMS: NavItem[] = [
@@ -240,6 +241,9 @@ export function AppShell({
     }
     if (pathname.startsWith("/tasks")) {
       return "Tasks";
+    }
+    if (pathname.startsWith("/inbox")) {
+      return "Inbox";
     }
     if (pathname.startsWith("/calendar")) {
       return "Calendar";

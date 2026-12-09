@@ -563,7 +563,11 @@ export default function SocialPostEditorPage() {
       ]);
     if (loadError) {
       console.error("Social post load failed:", loadError);
-      setError(`${VALIDATION_MESSAGES.couldNotLoad} Please try again.`);
+      setError(
+        loadError.code === "PGRST116" || loadError.code === "22P02"
+          ? "This post doesn't exist, or you don't have access to it."
+          : `${VALIDATION_MESSAGES.couldNotLoad} Please try again.`
+      );
       setIsLoading(false);
       return;
     }

@@ -269,7 +269,12 @@ export default function BlogDetailPage() {
 
       if (blogError) {
         console.error("Blog load failed:", blogError);
-        setError("Couldn't load blog. Please try again.");
+        // PGRST116: no row (missing or hidden); 22P02: not a valid id.
+        setError(
+          blogError.code === "PGRST116" || blogError.code === "22P02"
+            ? "This blog doesn't exist, or you don't have access to it."
+            : "Couldn't load blog. Please try again."
+        );
         setIsLoading(false);
         return;
       }

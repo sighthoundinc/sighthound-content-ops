@@ -186,6 +186,9 @@ const normalizeLibraryHiddenColumns = (value: unknown): LibraryColumnKey[] => {
   return hiddenColumns;
 };
 
+// In-progress blogs must show by default; "Published" alone hid all open work.
+const DEFAULT_STATUS_FILTER: LibraryStatusFilter = "published_and_unpublished";
+
 const STATUS_FILTER_OPTIONS: Array<{ value: LibraryStatusFilter; label: string }> = [
   { value: "published", label: "Published" },
   { value: "published_and_unpublished", label: "Include Unpublished" },
@@ -363,7 +366,7 @@ function BlogLibraryPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<LibraryStatusFilter>("published");
+  const [statusFilter, setStatusFilter] = useState<LibraryStatusFilter>(DEFAULT_STATUS_FILTER);
   const [siteFilter, setSiteFilter] = useState<LibrarySiteFilter>("all");
   const [kindFilter, setKindFilter] = useState<"all" | ContentKind>("all");
   const [writerStatusFilter, setWriterStatusFilter] = useState<LibraryWriterStatusFilter>("all");
@@ -462,7 +465,7 @@ function BlogLibraryPageContent() {
       setPublisherStatusFilter("all");
       return;
     }
-    setStatusFilter("published");
+    setStatusFilter(DEFAULT_STATUS_FILTER);
     setWriterStatusFilter("all");
     setPublisherStatusFilter("completed");
   }, [boardStageQuery]);
@@ -767,7 +770,7 @@ function BlogLibraryPageContent() {
   );
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
-    statusFilter !== "published" ||
+    statusFilter !== DEFAULT_STATUS_FILTER ||
     siteFilter !== "all" ||
     kindFilter !== "all" ||
     writerStatusFilter !== "all" ||
@@ -908,7 +911,7 @@ function BlogLibraryPageContent() {
             },
           }
         : null,
-      statusFilter !== "published"
+      statusFilter !== DEFAULT_STATUS_FILTER
         ? {
             id: "status",
             label: `Status: ${
@@ -916,7 +919,7 @@ function BlogLibraryPageContent() {
               statusFilter
             }`,
             onRemove: () => {
-              setStatusFilter("published");
+              setStatusFilter(DEFAULT_STATUS_FILTER);
             },
           }
         : null,
@@ -979,7 +982,7 @@ function BlogLibraryPageContent() {
 
   const resetFilters = useCallback(() => {
     setSearchQuery("");
-    setStatusFilter("published");
+    setStatusFilter(DEFAULT_STATUS_FILTER);
     setSiteFilter("all");
     setKindFilter("all");
     setWriterStatusFilter("all");
@@ -1227,7 +1230,7 @@ function BlogLibraryPageContent() {
     if (searchQuery.trim().length > 0) {
       filters.push({ label: "Search", value: searchQuery.trim() });
     }
-    if (statusFilter !== "published") {
+    if (statusFilter !== DEFAULT_STATUS_FILTER) {
       const label =
         STATUS_FILTER_OPTIONS.find((option) => option.value === statusFilter)?.label ??
         statusFilter;

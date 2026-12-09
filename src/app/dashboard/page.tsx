@@ -649,7 +649,7 @@ const DEFAULT_DASHBOARD_FILTER_STATE: DashboardFilterState = {
   socialProductFilters: [],
   crossWorkflowFilters: [],
   crossDeliveryFilters: [],
-  sortField: "updated_at",
+  sortField: "scheduled_date",
   sortDirection: "asc",
   rowDensity: "compact",
   rowLimit: DEFAULT_TABLE_ROW_LIMIT,
@@ -935,7 +935,7 @@ export default function DashboardPage() {
   const [crossDeliveryFilters, setCrossDeliveryFilters] = useState<
     CrossContentDeliveryFilter[]
   >([]);
-  const [sortField, setSortField] = useState<DashboardSortField>("updated_at");
+  const [sortField, setSortField] = useState<DashboardSortField>("scheduled_date");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [rowDensity, setRowDensity] = useState<"compact" | "comfortable">("compact");
   const [columnOrder, setColumnOrder] = useState<DashboardColumnKey[]>(
@@ -2570,6 +2570,12 @@ export default function DashboardPage() {
     return [...filteredRows].sort((left, right) => {
       let compareResult = 0;
       if (sortField === "scheduled_date") {
+        // Open work by date first; published rows after it, in either direction.
+        const leftPublished = left.lifecycle_bucket === "published" ? 1 : 0;
+        const rightPublished = right.lifecycle_bucket === "published" ? 1 : 0;
+        if (leftPublished !== rightPublished) {
+          return leftPublished - rightPublished;
+        }
         compareResult = compareDateValues(left.scheduled_date, right.scheduled_date);
       } else if (sortField === "published_date") {
         compareResult = compareDateValues(left.published_date, right.published_date);

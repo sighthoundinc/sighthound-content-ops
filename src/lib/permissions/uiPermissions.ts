@@ -208,6 +208,8 @@ export function canEditPublisherWorkflow(hasPermission: PermissionLookup) {
       "start_publishing",
       "submit_publishing",
       "complete_publishing",
+      // Reviewers approve or send back publishing, as they do for writing.
+      "request_revision",
     ],
     capabilityName: "canEditPublisherWorkflow",
     allowWorkflowOverride: true,

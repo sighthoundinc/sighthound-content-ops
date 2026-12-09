@@ -2,7 +2,7 @@
 
 import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard";
 import { buttonClass } from "@/components/button";
-import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
+import { FormEvent, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -57,6 +57,12 @@ function NewBlogPageContent() {
   const [syncDisplayToScheduled, setSyncDisplayToScheduled] = useState(true);
   const [initialComment, setInitialComment] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // A ref, not state: two clicks in the same moment both see the old state.
+  const submittingInFlight = useRef(false);
+  const finishSubmitting = () => {
+    submittingInFlight.current = false;
+    setIsSubmitting(false);
+  };
   const [hasEdited, setHasEdited] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [prefilledIdeaId, setPrefilledIdeaId] = useState<string | null>(null);
@@ -224,6 +230,10 @@ function NewBlogPageContent() {
       return;
     }
 
+    if (submittingInFlight.current) {
+      return;
+    }
+    submittingInFlight.current = true;
     setIsSubmitting(true);
     setError(null);
     // For blog creation, both admin and non-admin users can set display date
@@ -267,7 +277,7 @@ function NewBlogPageContent() {
 
     if (!createResponse) {
       setError("Couldn't create blog. Please try again.");
-      setIsSubmitting(false);
+      finishSubmitting();
       return;
     }
     const supabase = getSupabaseBrowserClient();
@@ -276,7 +286,7 @@ function NewBlogPageContent() {
     );
     if (isApiFailure(createResponse, createPayload)) {
       setError(getApiErrorMessage(createPayload, "Couldn't create blog. Please try again."));
-      setIsSubmitting(false);
+      finishSubmitting();
       return;
     }
 
@@ -288,7 +298,7 @@ function NewBlogPageContent() {
       createdBlog && typeof createdBlog.id === "string" ? createdBlog.id : null;
     if (!createdBlogId) {
       setError("Couldn't create blog. Please try again.");
-      setIsSubmitting(false);
+      finishSubmitting();
       return;
     }
 
@@ -339,7 +349,7 @@ function NewBlogPageContent() {
       showWarning(followUpWarning);
     }
     setHasEdited(false);
-    setIsSubmitting(false);
+    finishSubmitting();
     router.push(`/blogs/${createdBlogId}`);
   };
 

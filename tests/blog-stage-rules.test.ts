@@ -38,6 +38,12 @@ describe("blog stage rules", () => {
     expect(canTransitionPublisherStatus("publisher_approved", "completed", publisher, other)).toBe(false);
   });
 
+  it("lets a reviewer, never the publisher, send publishing back for changes", () => {
+    expect(canTransitionPublisherStatus("pending_review", "in_progress", lookup(["editor"]), other)).toBe(true);
+    expect(canTransitionPublisherStatus("pending_review", "in_progress", lookup(["publisher"]), other)).toBe(false);
+    expect(canTransitionPublisherStatus("pending_review", "in_progress", lookup(["editor"]), owner)).toBe(false);
+  });
+
   it("lets an admin step in on any stage", () => {
     expect(canTransitionWriterStatus("pending_review", "completed", lookup(["admin"]), owner)).toBe(true);
     expect(canTransitionPublisherStatus("in_progress", "pending_review", lookup(["admin"]), other)).toBe(true);

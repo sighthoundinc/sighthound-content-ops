@@ -4,6 +4,7 @@ import { POST as blogTransition } from "@/app/api/blogs/[id]/transition/route";
 import { POST as reopenBrief } from "@/app/api/social-posts/[id]/reopen-brief/route";
 import { authenticateRequest, hasPermission } from "@/lib/server-permissions";
 import { emitEvent } from "@/lib/emit-event";
+import { runAsMcpActor } from "@/lib/mcp/actor-context";
 import { databaseFake } from "./database-fake";
 
 jest.mock("@/lib/server-permissions", () => ({
@@ -352,5 +353,99 @@ describe("calendar date moves", () => {
     });
     expect(result.status).toBe(403);
     expect(db.updates).toEqual([]);
+  });
+});
+
+describe("blog completion gates", () => {
+  const record = {
+    id: base.id, writer_id: "worker", publisher_id: "publisher",
+    writer_status: "pending_review", publisher_status: "not_started",
+    google_doc_url: null, live_url: null,
+    updated_at: "2026-03-08T12:00:00.000Z",
+  };
+  const context = () =>
+    ({ userId: "reviewer", profile: { role: "editor" }, adminClient: db.client }) as unknown as Parameters<typeof runAsMcpActor>[0];
+
+  test("completing writing needs the Google Doc link", async () => {
+    db.state.record = { ...record };
+    actor("reviewer", "editor");
+    const result = await call(blogTransition, { writer_status: "completed" });
+    expect(result.status).toBe(400);
+    expect(JSON.stringify(result.body)).toMatch(/Google Doc/);
+    expect(db.updates).toEqual([]);
+  });
+
+  test("a link sent with the request satisfies the gate", async () => {
+    db.state.record = { ...record };
+    actor("reviewer", "editor");
+    const result = await call(blogTransition, {
+      writer_status: "completed", google_doc_url: "https://docs.google.com/document/d/x",
+    });
+    expect(result.status).toBe(200);
+  });
+
+  test("the Claude connector may complete writing without a Google Doc", async () => {
+    db.state.record = { ...record };
+    actor("reviewer", "editor");
+    const result = await runAsMcpActor(
+      context(), () => call(blogTransition, { writer_status: "completed" }), { fromMcpTool: true }
+    );
+    expect(result.status).toBe(200);
+  });
+
+  test("other server callers such as bulk edit keep the gate", async () => {
+    db.state.record = { ...record };
+    actor("reviewer", "editor");
+    const result = await runAsMcpActor(context(), () => call(blogTransition, { writer_status: "completed" }));
+    expect(result.status).toBe(400);
+  });
+
+  test("publishing complete without a live URL is refused for everyone, with a reason", async () => {
+    db.state.record = {
+      ...record, writer_status: "completed", publisher_status: "publisher_approved",
+      google_doc_url: "https://docs.google.com/document/d/x",
+    };
+    actor("publisher");
+    const result = await runAsMcpActor(
+      context(), () => call(blogTransition, { publisher_status: "completed" }), { fromMcpTool: true }
+    );
+    expect(result.status).toBe(400);
+    expect(JSON.stringify(result.body)).toMatch(/live URL/i);
+    expect(db.updates).toEqual([]);
+  });
+});
+
+describe("blog publishing send-back", () => {
+  const record = {
+    id: base.id, writer_id: "worker", publisher_id: "publisher",
+    writer_status: "completed", publisher_status: "pending_review",
+    google_doc_url: "https://docs.google.com/document/d/x", live_url: null,
+    updated_at: "2026-03-08T12:00:00.000Z",
+  };
+  afterEach(() => jest.mocked(hasPermission).mockImplementation(() => true));
+
+  test("a reviewer who is not the publisher can send publishing back", async () => {
+    db.state.record = { ...record };
+    actor("reviewer", "editor");
+    jest.mocked(hasPermission).mockImplementation((_context, key) => key === "request_revision");
+    const result = await call(blogTransition, { publisher_status: "in_progress" });
+    expect(result.status).toBe(200);
+  });
+
+  test("the publisher cannot send their own work back", async () => {
+    db.state.record = { ...record };
+    actor("publisher", "publisher");
+    jest.mocked(hasPermission).mockImplementation((_context, key) => key === "request_revision");
+    const result = await call(blogTransition, { publisher_status: "in_progress" });
+    expect(result.status).toBe(403);
+    expect(db.updates).toEqual([]);
+  });
+});
+
+describe("social post stale tabs", () => {
+  test("a transition from a screen that is out of date is refused", async () => {
+    await denied(socialTransition, {
+      nextStatus: "in_review", expected_updated_at: "2026-01-01T00:00:00.000Z",
+    }, 409, "CONFLICT");
   });
 });

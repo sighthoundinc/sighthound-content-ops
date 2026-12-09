@@ -23,6 +23,10 @@ Newest entries first.
 
 - Account journey: quick view is recorded (migration `20261209120000`), expires after 2 hours and no longer signs the viewed person out everywhere; admins can deactivate and reactivate accounts in Settings and see each person's roles and status; a new viewer sees a read-only note and admins are notified on their first sign-in; the roles API refuses an empty list; "Connected" needs a linked account; one login is recorded per person per tab.
 
+### Changed — `HOW_TO_USE_APP.md`, `/resources`, `SPECIFICATION.md`
+
+- Workflow bug hunt fixes: stale saves refused on blog and social post pages (409 / conflict message, no more silent overwrite or undo); double-click create guards; Google Doc required to complete writing from every screen (Claude connector exempt) and clear errors for the live URL; reviewers can send publishing back; dashboard "Awaiting Live Link" matches its lens; "Complete Required Fields" lists the Canva link; lock wording matches who is locked out. Manual, in-app manual and spec updated.
+
 ## 2026-12-07
 
 ### Changed — `SPECIFICATION.md`, `OPERATIONS.md`

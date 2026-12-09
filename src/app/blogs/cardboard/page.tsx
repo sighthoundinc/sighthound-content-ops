@@ -3,7 +3,7 @@
 import { hasClientCache, readClientCache, writeClientCache } from "@/lib/client-cache";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 
 import { AppShell } from "@/components/app-shell";
@@ -239,6 +239,12 @@ export default function BlogCardBoardPage() {
   const [quickAddSite, setQuickAddSite] = useState<BlogSite>("sighthound.com");
   const [quickAddAuthorId, setQuickAddAuthorId] = useState("");
   const [isCreatingIdea, setIsCreatingIdea] = useState(false);
+  // A ref, not state: two clicks in the same moment both see the old state.
+  const creatingIdeaInFlight = useRef(false);
+  const finishCreatingIdea = () => {
+    creatingIdeaInFlight.current = false;
+    setIsCreatingIdea(false);
+  };
 
   useEffect(() => {
     if (!isLoading && !loadError) {
@@ -534,7 +540,9 @@ export default function BlogCardBoardPage() {
       const statusId = showSaving("Updating stage…");
       // Send only what changes: the route starts publishing itself when
       // writing completes and publisher_status is left out.
-      const changes: Partial<StageUpdatePayload> = {};
+      const changes: Partial<StageUpdatePayload> & { expected_updated_at?: string } = {
+        expected_updated_at: blog.updated_at,
+      };
       if (nextPayload.writer_status !== blog.writer_status) {
         changes.writer_status = nextPayload.writer_status;
       }
@@ -604,6 +612,10 @@ export default function BlogCardBoardPage() {
       return;
     }
 
+    if (creatingIdeaInFlight.current) {
+      return;
+    }
+    creatingIdeaInFlight.current = true;
     setIsCreatingIdea(true);
     const generatedSlug = slugify(quickAddTitle) || `blog-${Date.now()}`;
 
@@ -627,7 +639,7 @@ export default function BlogCardBoardPage() {
 
     if (!createResponse) {
       showError("Couldn't create blog. Please try again.");
-      setIsCreatingIdea(false);
+      finishCreatingIdea();
       return;
     }
     const createPayload = await parseApiResponseJson<Record<string, unknown>>(
@@ -635,7 +647,7 @@ export default function BlogCardBoardPage() {
     );
     if (isApiFailure(createResponse, createPayload)) {
       showError(getApiErrorMessage(createPayload, "Couldn't create blog. Please try again."));
-      setIsCreatingIdea(false);
+      finishCreatingIdea();
       return;
     }
     const createdBlogRow =
@@ -644,7 +656,7 @@ export default function BlogCardBoardPage() {
         : null;
     if (!createdBlogRow) {
       showError("Couldn't create blog. Please try again.");
-      setIsCreatingIdea(false);
+      finishCreatingIdea();
       return;
     }
 
@@ -654,7 +666,7 @@ export default function BlogCardBoardPage() {
     setQuickAddSite("sighthound.com");
     setQuickAddAuthorId("");
     setIsQuickAddOpen(false);
-    setIsCreatingIdea(false);
+    finishCreatingIdea();
     showSuccess("New blog idea created.");
   };
 

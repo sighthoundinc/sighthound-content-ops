@@ -85,8 +85,10 @@ async function callRelayRoute(
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const response = await runAsMcpActor(context, () =>
-    handler(request, { params: Promise.resolve({ id }) })
+  const response = await runAsMcpActor(
+    context,
+    () => handler(request, { params: Promise.resolve({ id }) }),
+    { fromMcpTool: true }
   );
   const payload = (await response.json().catch(() => null)) as Record<
     string,

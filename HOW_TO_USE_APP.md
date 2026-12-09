@@ -99,6 +99,7 @@ Mandatory gates:
 Rollback rule:
 - If a concurrent modification is reported, refresh the post, review its current status and details, then retry. A successful handoff saves the new status and responsible person together.
 - Execution rollback to `Changes Requested` requires a non-empty reason.
+- If someone else changed the post since you opened it (another tab, another person), saving or moving it is refused with "This post changed since you opened it". Your edits stay on screen; use `Reload`, then re-apply them.
 - In Ready to Publish and Awaiting Live Link, brief details are read-only for everyone, including admins. This includes caption, scheduled date, and associated blog. Ask an admin to use Edit Brief/Reopen before editing; reopening returns the post to Creative Approved.
 
 Flow:
@@ -120,6 +121,9 @@ Flow:
 Key rule:
 - Publishing completion should not bypass writing completion and review checkpoint.
 - Publishing cannot start while writing is still open. Complete writing first; the app then starts the publishing stage for the assigned publisher.
+- Completing writing needs the Google Doc link, and completing publishing needs the live URL. Every screen (blog page, My Tasks, Dashboard, CardBoard, bulk edit) checks this and says what is missing. Drafts created or moved through the Claude connector may skip the Google Doc.
+- Awaiting Publishing Review can be approved or sent back: the reviewer (an editor or admin who is not the publisher) uses `Send Back for Changes` on the blog page to return it to `Publishing in Progress`.
+- If someone else changed the blog since you opened it, your save is refused with "This blog changed since you loaded it. Refresh and try again." instead of overwriting their change. Reload and re-apply your edit. This applies to the blog page, My Tasks, the Dashboard panel, CardBoard and the Calendar.
 - If Actual Published Date is empty, it is auto-captured when publishing is marked complete.
 - Role nouns (`Writer`, `Publisher`, `Reviewer`) only appear when labeling a specific user acting in that role; stages and statuses use the pipeline nouns `Writing` / `Publishing`.
 - The Blogs list, the blog page and the Dashboard all show `Publishing` once a publisher has started, until the blog is published.

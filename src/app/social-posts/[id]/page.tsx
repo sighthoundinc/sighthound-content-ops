@@ -125,6 +125,8 @@ type SocialActivityRecord = SocialPostActivityRecord & {
 };
 
 const LINKEDIN_CAPTION_LIMIT = 3000;
+const STALE_POST_MESSAGE =
+  "This post changed since you opened it. Your edits are still on screen; reload to see the latest, then re-apply them.";
 const AUTOSAVE_DEBOUNCE_MS = 30000;
 const PLATFORM_CAPTION_GUIDANCE: Record<SocialPlatform, string> = {
   linkedin: "LinkedIn: lead with a strong hook, then add concise proof points.",
@@ -428,6 +430,9 @@ export default function SocialPostEditorPage() {
   const [form, setForm] = useState<EditorFormState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  // Set when a save finds the post changed elsewhere; stops autosave retrying
+  // until the page is reloaded (the user's typed text stays in the form).
+  const [isPostStale, setIsPostStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blogSearchQuery, setBlogSearchQuery] = useState("");
   const [blogSearchResults, setBlogSearchResults] = useState<BlogLookupResult[]>([]);
@@ -518,6 +523,7 @@ export default function SocialPostEditorPage() {
     }
     setIsLoading(true);
     setError(null);
+    setIsPostStale(false);
     const supabase = getSupabaseBrowserClient();
     const [
       { data, error: loadError },
@@ -710,14 +716,30 @@ export default function SocialPostEditorPage() {
           associated_blog_id: nextForm.associated_blog_id,
         })
         .eq("id", post.id)
+        // Only save over the version this page loaded; otherwise someone
+        // else's change (or a status move in another tab) would be undone.
+        .eq("updated_at", post.updated_at)
         .select(
           "id,title,product,type,canva_url,canva_page,caption,platforms,scheduled_date,status,associated_blog_id,updated_at,associated_blog:associated_blog_id(id,title,slug,site,live_url)"
         )
-        .single();
+        .maybeSingle();
       if (saveError) {
         updateStatus(statusId, {
           type: "error",
           message: `${VALIDATION_MESSAGES.couldNotSave} ${saveError.message}`,
+        });
+        setIsSaving(false);
+        return false;
+      }
+      if (!data) {
+        setIsPostStale(true);
+        updateStatus(statusId, {
+          type: "error",
+          message: STALE_POST_MESSAGE,
+          actionLabel: "Reload",
+          onAction: () => {
+            void loadPost();
+          },
         });
         setIsSaving(false);
         return false;
@@ -732,7 +754,7 @@ export default function SocialPostEditorPage() {
       setIsSaving(false);
       return true;
     },
-    [canEditBrief, post, session?.access_token, showError, showSaving, updateStatus]
+    [canEditBrief, loadPost, post, session?.access_token, showError, showSaving, updateStatus]
   );
 
   const canCurrentUserTransition = useCallback(
@@ -816,7 +838,10 @@ export default function SocialPostEditorPage() {
       }
 
       setIsSaving(true);
-      const payload: Record<string, unknown> = { nextStatus: toStatus };
+      const payload: Record<string, unknown> = {
+        nextStatus: toStatus,
+        expected_updated_at: post.updated_at,
+      };
       if (reason) {
         payload.reason = reason;
       }
@@ -875,12 +900,17 @@ export default function SocialPostEditorPage() {
         return false;
       }
 
+      // Keep the server's version stamp so the next save passes its check.
+      const savedPost = responsePayload.post as { updated_at?: unknown } | undefined;
       setPost((previous) =>
         previous
           ? {
               ...previous,
               status: toStatus,
-              updated_at: new Date().toISOString(),
+              updated_at:
+                typeof savedPost?.updated_at === "string"
+                  ? savedPost.updated_at
+                  : previous.updated_at,
             }
           : previous
       );
@@ -967,12 +997,18 @@ export default function SocialPostEditorPage() {
         reviewer_user_id: editReviewerUserId,
       })
       .eq("id", post.id)
+      .eq("updated_at", post.updated_at)
       .select(
         "id,title,product,type,canva_url,canva_page,caption,platforms,scheduled_date,status,associated_blog_id,updated_at,worker_user_id,reviewer_user_id,associated_blog:associated_blog_id(id,title,slug,site,live_url)"
       )
-      .single();
+      .maybeSingle();
     if (saveError) {
       showError("Couldn't save assignments. Please try again.");
+      setIsAssignmentSaving(false);
+      return;
+    }
+    if (!data) {
+      showError(STALE_POST_MESSAGE);
       setIsAssignmentSaving(false);
       return;
     }
@@ -1030,7 +1066,7 @@ export default function SocialPostEditorPage() {
   }, [post, editAssignedToUserId, editReviewerUserId, showError, showSuccess, loadPost, user?.id, profile?.full_name, getUserDisplayNameById]);
 
   useEffect(() => {
-    if (!form || !post || !canEditBrief || isSaving) {
+    if (!form || !post || !canEditBrief || isSaving || isPostStale) {
       return;
     }
     const timeout = window.setTimeout(() => {
@@ -1039,7 +1075,7 @@ export default function SocialPostEditorPage() {
     return () => {
       window.clearTimeout(timeout);
     };
-  }, [canEditBrief, form, post, persistBrief, isSaving]);
+  }, [canEditBrief, form, post, persistBrief, isSaving, isPostStale]);
 
   const captionLength = form?.caption.length ?? 0;
   const isOverLimit = captionLength > LINKEDIN_CAPTION_LIMIT;
@@ -1148,7 +1184,7 @@ export default function SocialPostEditorPage() {
         label: "Complete Required Fields",
         nextStatus: "in_review" as SocialPostStatus,
         helper:
-          "Before creative approval, add Platforms, Caption, and Scheduled Publish Date.",
+          "Before creative approval, add the Canva link, Platforms, Caption, and Scheduled Publish Date.",
       };
     }
     if (form?.status === "creative_approved") {
@@ -1157,7 +1193,7 @@ export default function SocialPostEditorPage() {
           label: "Save Changes",
           nextStatus: "creative_approved" as SocialPostStatus,
           helper:
-            "Add Platforms, Caption, and Scheduled Publish Date before moving to Ready to Publish.",
+            "Add the Canva link, Platforms, Caption, and Scheduled Publish Date before moving to Ready to Publish.",
         };
       }
       return {
@@ -1266,13 +1302,26 @@ export default function SocialPostEditorPage() {
     []
   );
   const transitionRequiredFields = useMemo<PreflightFieldKey[]>(() => {
-    if (!form || finalAction.nextStatus === form.status) {
+    if (!form) {
+      return [];
+    }
+    // "Complete Required Fields" and "Save Changes" keep the status, but they
+    // are working toward the next stage, so list what that stage needs.
+    const targetStatus: SocialPostStatus =
+      finalAction.nextStatus !== form.status
+        ? finalAction.nextStatus
+        : form.status === "in_review"
+          ? "creative_approved"
+          : form.status === "creative_approved"
+            ? "ready_to_publish"
+            : form.status;
+    if (targetStatus === form.status) {
       return [];
     }
     const required = [
-      ...(REQUIRED_FIELDS_FOR_STATUS[finalAction.nextStatus] ?? []),
+      ...(REQUIRED_FIELDS_FOR_STATUS[targetStatus] ?? []),
     ] as PreflightFieldKey[];
-    if (finalAction.nextStatus === "published") {
+    if (targetStatus === "published") {
       required.push("live_links");
     }
     return Array.from(new Set(required));
@@ -1371,7 +1420,7 @@ export default function SocialPostEditorPage() {
   }, [finalAction.nextStatus, getTargetUserNameForStatus, post]);
   const getTransitionLockSummary = useCallback((toStatus: SocialPostStatus) => {
     if (toStatus === "ready_to_publish" || toStatus === "awaiting_live_link") {
-      return "Brief fields lock for non-admin users during execution stages.";
+      return "Brief fields lock for everyone during execution; an admin can reopen the brief to edit them.";
     }
     if (toStatus === "published") {
       return "Published is terminal for workflow progression unless reopened by admin path.";
@@ -1678,12 +1727,16 @@ export default function SocialPostEditorPage() {
       return;
     }
     const previousStatus = post.status;
+    const reopened = payload.post as { updated_at?: unknown } | undefined;
     setPost((previous) =>
       previous
         ? {
             ...previous,
             status: "creative_approved",
-            updated_at: new Date().toISOString(),
+            updated_at:
+              typeof reopened?.updated_at === "string"
+                ? reopened.updated_at
+                : previous.updated_at,
           }
         : previous
     );
@@ -2199,7 +2252,9 @@ export default function SocialPostEditorPage() {
           {!canEditBrief ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
               <span>
-                Brief fields are read-only at this stage for non-admin users.
+                {isExecutionStage(post.status)
+                  ? "Brief fields are locked during execution for everyone, including admins. An admin can reopen the brief to edit them."
+                  : "Brief fields are read-only at this stage for non-admin users."}
               </span>
               {isAdmin ? (
                 <Button

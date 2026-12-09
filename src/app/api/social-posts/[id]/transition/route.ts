@@ -30,6 +30,9 @@ const transitionPayloadSchema = z
   .object({
     nextStatus: z.enum(SOCIAL_POST_STATUSES),
     reason: z.string().trim().optional(),
+    // The updated_at the caller last saw; a newer row is refused (409) so a
+    // stale screen cannot move or overwrite a post that changed meanwhile.
+    expected_updated_at: z.string().optional(),
     liveLinks: z
       .array(
         z.object({
@@ -143,6 +146,16 @@ export const POST = withApiContract(async function POST(
       return NextResponse.json(
         { error: "Social post not found" },
         { status: 404 }
+      );
+    }
+
+    if (
+      payload.expected_updated_at !== undefined &&
+      Date.parse(payload.expected_updated_at) !== Date.parse(socialPost.updated_at)
+    ) {
+      return NextResponse.json(
+        { error: "This post changed since you opened it. Reload to see the latest." },
+        { status: 409 }
       );
     }
 
@@ -416,7 +429,7 @@ export const POST = withApiContract(async function POST(
 
     return NextResponse.json({
       success: true,
-      post: { id: updated.id, status: updated.status },
+      post: { id: updated.id, status: updated.status, updated_at: updated.updated_at },
     });
   } catch (err) {
     const error = err instanceof Error ? err.message : "Unknown error";

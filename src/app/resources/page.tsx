@@ -402,6 +402,9 @@ export default function ResourcesPage() {
             </div>
             <ul className="list-disc space-y-1 pl-5">
               <li>Publishing can&apos;t start while writing is still open. Complete writing first; the app then starts publishing for the assigned publisher.</li>
+              <li>Completing writing needs the Google Doc link, and completing publishing needs the live URL. Every screen checks this and says what is missing. Drafts created or moved through the Claude connector may skip the Google Doc.</li>
+              <li>A reviewer (an editor or admin who isn&apos;t the publisher) can approve Awaiting Publishing Review or use <span className="font-medium">Send Back for Changes</span> to return it to Publishing in Progress.</li>
+              <li>If someone else changed the blog or post since you opened it, your save is refused instead of overwriting their change. Reload and re-apply your edit; on a social post your typed text stays on screen until you reload.</li>
               <li>Once a publisher has started, the Blogs list, the blog page and the Dashboard all show <span className="font-medium">Publishing</span> until it is published.</li>
             </ul>
             <p className="font-medium text-ink">CardBoard</p>

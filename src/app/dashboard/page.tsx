@@ -3795,7 +3795,10 @@ export default function DashboardPage() {
       setError(null);
       setSuccessMessage(null);
 
-      const result = await postBlogTransition(session?.access_token, blog.id, updates);
+      const result = await postBlogTransition(session?.access_token, blog.id, {
+        ...updates,
+        expected_updated_at: blog.updated_at,
+      });
       if ("error" in result) {
         setError(result.error);
         setSuccessMessage(null);

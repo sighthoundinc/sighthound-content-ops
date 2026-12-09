@@ -6,6 +6,7 @@ import {
   normalizeBlogRow,
 } from "@/lib/blog-schema";
 import { withApiContract } from "@/lib/api-contract";
+import { isMcpToolCall } from "@/lib/mcp/actor-context";
 import {
   canTransitionPublisherStatus,
   canTransitionWriterStatus,
@@ -309,6 +310,28 @@ export const POST = withApiContract(async function POST(
       { status: 400 }
     );
   }
+  // Completing writing needs the Google Doc link, as the blog page requires.
+  // The Claude connector is exempt: its drafts may live outside a Google Doc.
+  const nextGoogleDocUrl =
+    payload.google_doc_url !== undefined ? payload.google_doc_url : blog.google_doc_url;
+  if (
+    writerJustCompleted &&
+    !nextGoogleDocUrl?.trim() &&
+    !isMcpToolCall()
+  ) {
+    return NextResponse.json(
+      { error: "Add the Google Doc link before completing writing." },
+      { status: 400 }
+    );
+  }
+  // The database also refuses this; say why instead of failing with a 500.
+  const nextLiveUrl = payload.live_url !== undefined ? payload.live_url : blog.live_url;
+  if (nextPublisherStatus === "completed" && !nextLiveUrl?.trim()) {
+    return NextResponse.json(
+      { error: "Add the live URL before marking publishing complete." },
+      { status: 400 }
+    );
+  }
   if (nextPublisherStatus === "completed" && nextWriterStatus !== "completed") {
     return NextResponse.json(
       { error: "Writer status must be completed before publisher completion" },
@@ -370,6 +393,13 @@ export const POST = withApiContract(async function POST(
     .select(BLOG_SELECT_WITH_DATES_WITH_RELATIONS)
     .maybeSingle();
   if (updateError) {
+    // 23514: a database rule on required fields; the caller can fix it.
+    if (updateError.code === "23514") {
+      return NextResponse.json(
+        { error: "A required field is missing for this stage. Check the Google Doc and live URL." },
+        { status: 400 }
+      );
+    }
     return NextResponse.json(
       { error: "Failed to update blog. Please try again." },
       { status: 500 }

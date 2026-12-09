@@ -915,7 +915,11 @@ export function canTransitionPublisherStatus(
   }
   const isOwner = isStageOwner(actor);
   if (nextStatus === "in_progress") {
-    return currentStatus === "not_started" && hasPermission("start_publishing") && isOwner;
+    return (
+      (currentStatus === "not_started" && hasPermission("start_publishing") && isOwner) ||
+      // Send back: the reviewer (never the publisher) returns publishing for changes.
+      (currentStatus === "pending_review" && hasPermission("request_revision") && !isOwner)
+    );
   }
   if (nextStatus === "pending_review") {
     return currentStatus === "in_progress" && hasPermission("submit_publishing") && isOwner;

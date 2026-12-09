@@ -104,9 +104,6 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
       status?: SocialPostStatus;
       scheduled_date?: string | null;
     }>;
-    const socialPostIds = socialPosts
-      .map((post) => (typeof post.id === "string" ? post.id : null))
-      .filter((postId): postId is string => !!postId);
     const publishedSocialPostIds = socialPosts
       .filter((post) => post.status === "published")
       .map((post) => (typeof post.id === "string" ? post.id : null))
@@ -138,24 +135,6 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
       const dateTime = new Date(dateValue).getTime();
       return dateTime >= sevenDaysAgo.getTime() && dateTime <= now.getTime();
     };
-    const socialPostsWithLiveLinks = new Set<string>();
-    if (socialPostIds.length > 0) {
-      const { data: liveLinkRows, error: liveLinkRowsError } = await adminClient
-        .from("social_post_links")
-        .select("social_post_id")
-        .in("social_post_id", socialPostIds);
-      if (liveLinkRowsError) {
-        return NextResponse.json(
-          { error: "Failed to load social live-link metrics." },
-          { status: 500 }
-        );
-      }
-      for (const row of liveLinkRows ?? []) {
-        if (typeof row.social_post_id === "string" && row.social_post_id) {
-          socialPostsWithLiveLinks.add(row.social_post_id);
-        }
-      }
-    }
     const recentlyPublishedSocialPostIds = new Set<string>();
     if (publishedSocialPostIds.length > 0) {
       const { data: socialPublishTransitions, error: socialPublishTransitionsError } =
@@ -243,11 +222,9 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
       if (status === "ready_to_publish") {
         breakdown.readyToPublish.social += 1;
       }
-      if (
-        status === "awaiting_live_link" &&
-        postId &&
-        !socialPostsWithLiveLinks.has(postId)
-      ) {
+      // Same rule as the "Awaiting Live Link" lens: every post in that status,
+      // whether or not a link is already saved (saved links still need submitting).
+      if (status === "awaiting_live_link") {
         breakdown.awaitingLiveLink.social += 1;
       }
       if (status === "published" && postId && recentlyPublishedSocialPostIds.has(postId)) {

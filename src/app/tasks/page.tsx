@@ -1586,13 +1586,20 @@ function MyTasksPageContent() {
     }
     setSavingTaskId(task.id);
     const statusId = showSaving("Saving changes…");
+    // Refuse (409) if the blog changed since this list loaded it. Undo skips
+    // the check: it runs from a closure that predates the change it reverses.
+    const knownVersion = options.isUndo
+      ? undefined
+      : blogs.find((blog) => blog.id === task.blogId)?.updated_at;
     const response = await fetch(`/api/blogs/${task.blogId}/transition`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${session.access_token}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify(updates),
+      body: JSON.stringify(
+        knownVersion ? { ...updates, expected_updated_at: knownVersion } : updates
+      ),
     });
     const payload = await parseApiResponseJson<{ blog?: Record<string, unknown> }>(
       response

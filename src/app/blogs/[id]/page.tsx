@@ -203,7 +203,6 @@ export default function BlogDetailPage() {
   const [pendingCompletionAction, setPendingCompletionAction] = useState<
     "writer" | "publisher" | null
   >(null);
-  const [blogVersion, setBlogVersion] = useState<string | null>(null);
   const [savedFormSnapshot, setSavedFormSnapshot] = useState<string | null>(null);
 
   useEffect(() => {
@@ -280,7 +279,6 @@ export default function BlogDetailPage() {
       ) as unknown as BlogRecord;
       setBlog(nextBlog);
       // Store version (updated_at) to detect concurrent changes
-      setBlogVersion(nextBlog.updated_at);
       const nextForm = {
         title: nextBlog.title,
         site: nextBlog.site,
@@ -461,14 +459,6 @@ export default function BlogDetailPage() {
       setError(null);
       setSuccessMessage(null);
 
-      // Prevent race condition: check if blog was modified by another client
-      if (blogVersion && blog.updated_at !== blogVersion) {
-        setError(
-          "Blog was modified by another user. Please refresh to see the latest changes."
-        );
-        setIsSaving(false);
-        return;
-      }
       if (!session?.access_token) {
         setError("Session expired. Refresh and try again.");
         setIsSaving(false);
@@ -480,7 +470,9 @@ export default function BlogDetailPage() {
           authorization: `Bearer ${session.access_token}`,
           "content-type": "application/json",
         },
-        body: JSON.stringify(updates),
+        // The server refuses the save (409) if the blog changed since this
+        // page loaded it, instead of silently overwriting the other change.
+        body: JSON.stringify({ ...updates, expected_updated_at: blog.updated_at }),
       }).catch(() => null);
       if (!response) {
         setError("Couldn't save changes. Please try again.");
@@ -508,8 +500,6 @@ export default function BlogDetailPage() {
         (data ?? {}) as Record<string, unknown>
       ) as unknown as BlogRecord;
       setBlog(nextBlog);
-      // Update version after successful save to prevent stale version on concurrent changes
-      setBlogVersion(nextBlog.updated_at);
       const nextForm = {
         title: nextBlog.title,
         site: nextBlog.site,
@@ -543,7 +533,7 @@ export default function BlogDetailPage() {
       setHistory((historyData ?? []) as BlogHistoryRecord[]);
       setIsSaving(false);
     },
-    [blog, blogVersion, session?.access_token]
+    [blog, session?.access_token]
   );
 
   const saveDetailsChanges = useCallback(async () => {
@@ -855,6 +845,25 @@ export default function BlogDetailPage() {
             await Promise.all(notifyCallbacks.map((cb) => cb()));
           }
         : undefined
+    );
+  };
+
+  const canSendPublishingBack = Boolean(
+    blog &&
+      blog.publisher_status === "pending_review" &&
+      canTransitionPublisherStatus(blog.publisher_status, "in_progress", hasPermission, {
+        userId: user?.id,
+        ownerId: blog.publisher_id,
+      })
+  );
+  // The reviewer returns publishing to the publisher for changes.
+  const handleSendPublishingBack = async () => {
+    if (!form || !blog || !canSendPublishingBack) {
+      return;
+    }
+    await updateBlog(
+      { publisher_status: "in_progress", live_url: form.live_url.trim() || null },
+      "Publishing sent back to the publisher."
     );
   };
 
@@ -1830,6 +1839,19 @@ export default function BlogDetailPage() {
                   >
                     Save Publishing Updates
                   </Button>
+                  {canSendPublishingBack ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={isSaving}
+                      onClick={() => {
+                        void handleSendPublishingBack();
+                      }}
+                    >
+                      Send Back for Changes
+                    </Button>
+                  ) : null}
                   {form.publisher_status !== "completed" ? (
                     <Button
                       type="button"

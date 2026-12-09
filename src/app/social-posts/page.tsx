@@ -728,6 +728,12 @@ function SocialPostsPageContent() {
   const [isCreateBlogSearchOpen, setIsCreateBlogSearchOpen] = useState(false);
   const [isCreateBlogSearchLoading, setIsCreateBlogSearchLoading] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  // A ref, not state: two clicks in the same moment both see the old state.
+  const creatingInFlight = useRef(false);
+  const finishCreating = () => {
+    creatingInFlight.current = false;
+    setIsCreating(false);
+  };
   const [availableUsers, setAvailableUsers] = useState<
     Array<{ id: string; full_name: string; email: string; canReview: boolean }>
   >([]);
@@ -1668,6 +1674,10 @@ function SocialPostsPageContent() {
       return;
     }
 
+    if (creatingInFlight.current) {
+      return;
+    }
+    creatingInFlight.current = true;
     setIsCreating(true);
     setError(null);
     const createResponse = await fetch("/api/social-posts", {
@@ -1690,7 +1700,7 @@ function SocialPostsPageContent() {
 
     if (!createResponse) {
       setError("Couldn't create post. Please try again.");
-      setIsCreating(false);
+      finishCreating();
       return;
     }
     const createPayload = await parseApiResponseJson<Record<string, unknown>>(
@@ -1698,7 +1708,7 @@ function SocialPostsPageContent() {
     );
     if (isApiFailure(createResponse, createPayload)) {
       setError(getApiErrorMessage(createPayload, "Couldn't create post. Please try again."));
-      setIsCreating(false);
+      finishCreating();
       return;
     }
     const createdPostRow =
@@ -1707,7 +1717,7 @@ function SocialPostsPageContent() {
         : null;
     if (!createdPostRow) {
       setError("Couldn't create post. Please try again.");
-      setIsCreating(false);
+      finishCreating();
       return;
     }
 
@@ -1730,7 +1740,7 @@ function SocialPostsPageContent() {
     }
     closeCreateModal();
     showSuccess("Social post created.");
-    setIsCreating(false);
+    finishCreating();
   };
 
   const transitionPostStatus = useCallback(async (
@@ -1792,7 +1802,10 @@ function SocialPostsPageContent() {
       return false;
     }
 
-    const transitionPayload: Record<string, unknown> = { nextStatus: toStatus };
+    const transitionPayload: Record<string, unknown> = {
+      nextStatus: toStatus,
+      expected_updated_at: post.updated_at,
+    };
     if (reason) {
       transitionPayload.reason = reason;
     }
@@ -1812,6 +1825,15 @@ function SocialPostsPageContent() {
     if (isApiFailure(response, payload)) {
       setError(getApiErrorMessage(payload, "Couldn't change post status."));
       return false;
+    }
+    // Keep the server's version stamp so later saves from this list pass.
+    const savedStamp = (payload.post as { updated_at?: unknown } | undefined)?.updated_at;
+    if (typeof savedStamp === "string") {
+      setPosts((previous) =>
+        previous.map((entry) =>
+          entry.id === postId ? { ...entry, updated_at: savedStamp } : entry
+        )
+      );
     }
     pushNotification(
       socialPostStatusChangedNotification(
@@ -1917,6 +1939,8 @@ function SocialPostsPageContent() {
       return;
     }
     const supabase = getSupabaseBrowserClient();
+    // The brief save changes the row's version; the status move must use it.
+    let latestPost = activePost;
     if (briefChanged) {
       const { data, error: updateError } = await supabase
         .from("social_posts")
@@ -1932,14 +1956,23 @@ function SocialPostsPageContent() {
           associated_blog_id: panelForm.associated_blog_id,
         })
         .eq("id", activePost.id)
+        // Save only over the version this list loaded (see the detail page).
+        .eq("updated_at", activePost.updated_at)
         .select(
           "id,title,product,type,canva_url,canva_page,caption,platforms,scheduled_date,status,created_by,created_at,updated_at,associated_blog_id,associated_blog:associated_blog_id(id,title,slug,site),creator:created_by(id,full_name,email)"
         )
-        .single();
+        .maybeSingle();
 
       if (updateError) {
         console.error("Failed to save post:", updateError);
         setPanelError("Couldn't save post. Please try again.");
+        setIsPanelSaving(false);
+        return;
+      }
+      if (!data) {
+        setPanelError(
+          "This post changed since you opened the list. Close this panel, reload the page and try again."
+        );
         setIsPanelSaving(false);
         return;
       }
@@ -1948,6 +1981,7 @@ function SocialPostsPageContent() {
         (data ?? {}) as Record<string, unknown>,
       ]);
       if (updatedPost) {
+        latestPost = { ...activePost, updated_at: updatedPost.updated_at };
         setPosts((previous) =>
           previous.map((entry) => (entry.id === updatedPost.id ? updatedPost : entry))
         );
@@ -1957,7 +1991,7 @@ function SocialPostsPageContent() {
 
     if (statusChanged) {
       const transitioned = await transitionPostStatus({
-        post: activePost,
+        post: latestPost,
         toStatus: panelForm.status,
       });
       if (!transitioned) {
@@ -2002,10 +2036,16 @@ function SocialPostsPageContent() {
       setPanelError(getApiErrorMessage(payload, "Couldn't reopen brief."));
       return;
     }
+    const reopenedStamp = (payload.post as { updated_at?: unknown } | undefined)?.updated_at;
     setPosts((previous) =>
       previous.map((entry) =>
         entry.id === activePost.id
-          ? { ...entry, status: "creative_approved" as SocialPostStatus }
+          ? {
+              ...entry,
+              status: "creative_approved" as SocialPostStatus,
+              updated_at:
+                typeof reopenedStamp === "string" ? reopenedStamp : entry.updated_at,
+            }
           : entry
       )
     );

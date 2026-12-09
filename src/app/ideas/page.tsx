@@ -49,6 +49,12 @@ export default function IdeasPage() {
   const [ideasLoadError, setIdeasLoadError] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // A ref, not state: two clicks in the same moment both see the old state.
+  const submittingInFlight = useRef(false);
+  const finishSubmitting = () => {
+    submittingInFlight.current = false;
+    setIsSubmitting(false);
+  };
   const [quickIdeaTitle, setQuickIdeaTitle] = useState("");
   const [title, setTitle] = useState("");
   const [site, setSite] = useState<BlogSite>("sighthound.com");
@@ -266,6 +272,10 @@ export default function IdeasPage() {
     }
 
     setError(null);
+    if (submittingInFlight.current) {
+      return false;
+    }
+    submittingInFlight.current = true;
     setIsSubmitting(true);
     const supabase = getSupabaseBrowserClient();
     const { data, error: insertError } = await supabase
@@ -283,7 +293,7 @@ export default function IdeasPage() {
     if (insertError) {
       console.error("Idea insert failed:", insertError);
       setError("Couldn't create idea. Please try again.");
-      setIsSubmitting(false);
+      finishSubmitting();
       return false;
     }
 
@@ -291,7 +301,7 @@ export default function IdeasPage() {
       setIdeas((previous) => [data as BlogIdeaRecord, ...previous]);
       showSuccess("Idea created.");
     }
-    setIsSubmitting(false);
+    finishSubmitting();
     return true;
   };
 
@@ -355,6 +365,10 @@ export default function IdeasPage() {
       return false;
     }
 
+    if (submittingInFlight.current) {
+      return false;
+    }
+    submittingInFlight.current = true;
     setIsSubmitting(true);
     const supabase = getSupabaseBrowserClient();
     const { data, error: updateError } = await supabase
@@ -371,7 +385,7 @@ export default function IdeasPage() {
     if (updateError) {
       console.error("Idea update failed:", updateError);
       setError("Couldn't update idea. Please try again.");
-      setIsSubmitting(false);
+      finishSubmitting();
       return false;
     }
 
@@ -381,7 +395,7 @@ export default function IdeasPage() {
       );
       showSuccess("Idea updated.");
     }
-    setIsSubmitting(false);
+    finishSubmitting();
     return true;
   };
 

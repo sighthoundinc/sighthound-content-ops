@@ -108,6 +108,7 @@ export function AppShell({
   const navCollapsed = isMobileNavOpen ? false : collapsed;
   const { density } = useDensityPreference();
   const [isNotificationPanelOpen, setIsNotificationPanelOpen] = useState(false);
+  const [expandedNotificationGroupId, setExpandedNotificationGroupId] = useState<string | null>(null);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false);
   const [activeQuickCreateIndex, setActiveQuickCreateIndex] = useState(0);
@@ -656,7 +657,8 @@ export function AppShell({
     setHeaderLogoSourceIndex((currentIndex) => currentIndex + 1);
   }, []);
   const unreadNotificationItems = useMemo(
-    () => notifications.filter((notification) => !notification.read).slice(0, 5),
+    // Every unread item (the list scrolls), so the badge count and the list agree.
+    () => notifications.filter((notification) => !notification.read).slice(0, 50),
     [notifications]
   );
   const groupedUnreadNotifications = useMemo(
@@ -788,7 +790,7 @@ export function AppShell({
                   aria-label="Notifications menu"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-ink">Assignment & Changes</h3>
+                    <h3 className="text-sm font-semibold text-ink">Notifications</h3>
                     <button
                       type="button"
                       onClick={() => {
@@ -812,10 +814,11 @@ export function AppShell({
                             <button
                               type="button"
                               className="w-full rounded-md border border-[color:var(--sh-gray-200)] bg-[color:var(--sh-gray)] px-2 py-2 text-left transition hover:bg-white"
+                              aria-expanded={expandedNotificationGroupId === entry.id}
                               onClick={() => {
-                                entry.items.forEach((item) => markAsRead(item.id));
-                                setIsNotificationPanelOpen(false);
-                                router.push("/inbox");
+                                setExpandedNotificationGroupId((previous) =>
+                                  previous === entry.id ? null : entry.id
+                                );
                               }}
                             >
                               <div className="flex items-start gap-2">
@@ -829,7 +832,9 @@ export function AppShell({
                                     {entry.title}
                                   </p>
                                   <p className="mt-0.5 text-xs text-navy-500">
-                                    {entry.message}
+                                    {expandedNotificationGroupId === entry.id
+                                      ? "Select one to open it"
+                                      : "Select to show each item"}
                                   </p>
                                   <p className="mt-1 text-xs text-navy-500">
                                     {formatNotificationAge(entry.createdAt)}
@@ -840,6 +845,32 @@ export function AppShell({
                                   className="text-navy-500/60" />
                               </div>
                             </button>
+                            {expandedNotificationGroupId === entry.id ? (
+                              <ul className="mt-1 space-y-1 border-l border-[color:var(--sh-gray-200)] pl-2">
+                                {entry.items.map((item) => (
+                                  <li key={item.id}>
+                                    <button
+                                      type="button"
+                                      className="w-full rounded-md px-2 py-1.5 text-left transition hover:bg-blurple-50"
+                                      onClick={() => {
+                                        markAsRead(item.id);
+                                        setIsNotificationPanelOpen(false);
+                                        if (item.href) {
+                                          router.push(item.href);
+                                        }
+                                      }}
+                                    >
+                                      <p className="truncate text-sm font-medium text-ink">
+                                        {item.title}
+                                      </p>
+                                      <p className="line-clamp-2 text-xs text-navy-500">
+                                        {item.message}
+                                      </p>
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
                           </li>
                         ) : (
                           <li key={entry.id}>

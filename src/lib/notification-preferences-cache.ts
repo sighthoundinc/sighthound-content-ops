@@ -54,7 +54,7 @@ export async function getUserNotificationPreferencesWithCache(
     task_assigned:
       preferences.task_assigned ?? preferences.notify_on_task_assigned ?? true,
     stage_changed:
-      preferences.stage_changed ?? preferences.notify_on_stage_changed ?? true,
+      preferences.stage_changed ?? preferences.notify_on_stage_changed ?? false,
     awaiting_action:
       preferences.awaiting_action ?? preferences.notify_on_awaiting_action ?? true,
     mention: preferences.mention ?? preferences.notify_on_mention ?? true,

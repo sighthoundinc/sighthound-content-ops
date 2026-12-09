@@ -118,7 +118,7 @@ function normalizeHeader(value: string) {
   return value.trim().toLowerCase().replace(/[_\s]+/g, " ");
 }
 
-function toIsoDateString(value: unknown) {
+export function toIsoDateString(value: unknown) {
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) {
       return "";

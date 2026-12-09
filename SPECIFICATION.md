@@ -386,7 +386,8 @@ A workflow change is complete only when:
 Authentication is enforced at three layers. Each layer is independent and none is load-bearing on its own — removing any one of them creates a hole.
 ### 16.1) Edge middleware (`src/middleware.ts`)
 - Runs on every request except paths starting with the prefixes in `AUTH_BYPASS_PREFIXES` (`src/lib/middleware-auth.ts`): `/login`, `/api`, `/_next`, `/favicon`, `/public`.
-- Gate 1: if no cookie whose name starts with `sb-`, `302` to `/login`. This is a fast-path that avoids a Supabase round-trip for obviously-unauthenticated requests.
+- Gate 1: if there is no session cookie (`sb-<project>-auth-token`, or its `.0`/`.1` chunks; any other `sb-` cookie, including the OAuth `-code-verifier`, does not count), `302` to `/login`. This is a fast-path that avoids a Supabase round-trip for obviously-unauthenticated requests.
+- Gate 1b: if the Supabase env vars are missing, `302` to `/login` (fail closed; never serve protected pages unchecked).
 - Gate 2: if an `sb-` cookie exists but `supabase.auth.getUser()` returns an error or no user, `302` to `/login`. This handles expired/invalid sessions.
 - On success, the `NextResponse` is constructed with the cookies Supabase wants to set (session refresh happens here, not in Server Components). The middleware MUST use the `getAll`/`setAll` cookie methods and write every cookie onto one response: sessions are split into chunks (`sb-…-auth-token.0`, `.1`), and the deprecated `get`/`set`/`remove` pattern rebuilt the response per cookie, dropping chunks (refresh storms and `/login` bounces; fixed 2026-12-07, test `tests/middleware-session-cookies.test.ts`).
 - `/login` is explicitly bypassed — otherwise the redirect would loop.
@@ -420,6 +421,7 @@ Authentication is enforced at three layers. Each layer is independent and none i
 - `POST /api/admin/quick-view` first writes an `access_logs` row (`event_type = 'quick_view'`, `details.action = 'start'`, target in `details`) and refuses to start if that write fails; migration `20261209120000` allows the event type. `DELETE /api/admin/quick-view` writes the `end` row when the admin returns (best effort). Both appear in Activity History as "Viewed As Team Member".
 - Limit: while active, every write is saved as the target person. The record shows only that the admin viewed as them, not which writes were theirs.
 - The saved admin tokens expire after 2 hours (`QUICK_VIEW_MAX_AGE_MS`). Sign-out during quick view uses `scope: "local"` so the target's other sessions stay valid.
+- Admin-set passwords (Create User and Set New Password) must be 12–128 characters with an uppercase letter, a lowercase letter, a number and a symbol (`src/lib/password-policy.ts`). Google and Slack sign-in are not affected.
 ### 16.5) Sign-out
 - `useAuth().signOut()` → `supabase.auth.signOut()` clears cookies. The next navigation goes through middleware and is redirected to `/login`.
 ### 16.6) API route auth contract

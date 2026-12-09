@@ -34,7 +34,9 @@ export async function middleware(request: NextRequest) {
 
   const supabaseEnv = getSupabaseEnv();
   if (!supabaseEnv) {
-    return NextResponse.next();
+    // Without Supabase settings the session cannot be checked, so refuse
+    // rather than serve protected pages to anyone holding a cookie.
+    return NextResponse.redirect(buildLoginRedirectUrl(request.url));
   }
 
   let response = NextResponse.next({ request });

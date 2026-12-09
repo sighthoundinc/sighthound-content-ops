@@ -21,6 +21,7 @@ import {
   TableRowLimitSelect,
 } from "@/components/table-controls";
 import { createUiPermissionContract } from "@/lib/permissions/uiPermissions";
+import { PASSWORD_MIN_LENGTH, passwordSchema } from "@/lib/password-policy";
 import {
   clearQuickViewSnapshot,
   readQuickViewSnapshot,
@@ -653,8 +654,9 @@ function SettingsPageContent() {
       setResetPasswordError("Missing user or session.");
       return;
     }
-    if (!resetPasswordInput || resetPasswordInput.length < 8) {
-      setResetPasswordError("Password must be at least 8 characters.");
+    const passwordCheck = passwordSchema.safeParse(resetPasswordInput);
+    if (!passwordCheck.success) {
+      setResetPasswordError(passwordCheck.error.issues[0]?.message ?? "Invalid password.");
       return;
     }
     setResetPasswordError(null);
@@ -1567,7 +1569,7 @@ function SettingsPageContent() {
                         <input
                           required
                           type="password"
-                          minLength={8}
+                          minLength={PASSWORD_MIN_LENGTH}
                           value={newPassword}
                           onChange={(event) => {
                             setNewPassword(event.target.value);
@@ -2146,7 +2148,7 @@ function SettingsPageContent() {
                       </button>
                       <button
                         type="button"
-                        disabled={isResettingPassword || !resetPasswordInput || resetPasswordInput.length < 8}
+                        disabled={isResettingPassword || !resetPasswordInput || resetPasswordInput.length < PASSWORD_MIN_LENGTH}
                         className={buttonClass({ variant: "primary", size: "md" })}
                         onClick={() => {
                           void resetUserPassword();

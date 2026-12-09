@@ -1154,7 +1154,7 @@ export function AppShell({
             role="dialog"
             aria-modal="true"
             aria-label="Quick Create"
-            className="relative z-10 w-full max-w-md rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-5 shadow-brand-lg"
+            className="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-5 shadow-brand-lg"
           >
             <DialogFocusScope
               onClose={() => {
@@ -1250,7 +1250,7 @@ export function AppShell({
             role="dialog"
             aria-modal="true"
             aria-label="Shortcuts"
-            className="relative z-10 w-full max-w-md rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-5 shadow-brand-lg"
+            className="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-5 shadow-brand-lg"
           >
             <DialogFocusScope
               onClose={() => {

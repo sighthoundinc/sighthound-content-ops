@@ -93,13 +93,21 @@ function normalizeUrlKey(value) {
   return url ? url.toLowerCase() : null;
 }
 
+// Spreadsheet dates arrive as local midnight; toISOString() would store the previous
+// day when run from a zone ahead of UTC (the 2026 Tuesday-for-Wednesday import bug).
+function toLocalDateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+    date.getDate()
+  ).padStart(2, "0")}`;
+}
+
 function normalizeDate(value) {
   if (!value) {
     return null;
   }
 
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return value.toISOString().slice(0, 10);
+    return toLocalDateKey(value);
   }
 
   if (typeof value === "number") {
@@ -116,9 +124,12 @@ function normalizeDate(value) {
     if (!trimmed) {
       return null;
     }
+    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+      return trimmed.slice(0, 10);
+    }
     const parsedDate = new Date(trimmed);
     if (!Number.isNaN(parsedDate.getTime())) {
-      return parsedDate.toISOString().slice(0, 10);
+      return toLocalDateKey(parsedDate);
     }
   }
 

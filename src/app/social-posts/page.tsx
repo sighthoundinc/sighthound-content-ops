@@ -647,11 +647,12 @@ type SocialPostsCache = {
 function SocialPostsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { profile, session, user } = useAuth();
+  const { hasPermission, profile, session, user } = useAuth();
   const { pushNotification } = useNotifications();
   const userRoles = useMemo(() => getUserRoles(profile), [profile]);
   const isAdmin = userRoles.includes("admin");
   const viewOnly = isViewOnly(profile);
+  const canCreatePost = !viewOnly && hasPermission("create_social_post");
   const { showError, showSuccess } = useAlerts();
   const requestedView = searchParams.get("view");
   // Shared ?record=<blog|social>:<id> deep-link: when present on the list,
@@ -1023,7 +1024,7 @@ function SocialPostsPageContent() {
       setHasAppliedCreateQuery(false);
       return;
     }
-    if (hasAppliedCreateQuery || viewOnly) {
+    if (hasAppliedCreateQuery || !canCreatePost) {
       return;
     }
     initializeCreateForm();
@@ -1044,7 +1045,7 @@ function SocialPostsPageContent() {
     requestedTitle,
     requestedScheduledDate,
     shouldOpenCreateModal,
-    viewOnly,
+    canCreatePost,
   ]);
 
   useEffect(() => {
@@ -2575,7 +2576,7 @@ function SocialPostsPageContent() {
           const canDelete =
             !isDeletingPost &&
             !viewOnly &&
-            (post.created_by === user?.id || isAdmin) &&
+            isAdmin &&
             post.status !== "published";
           const isPublished = post.status === "published";
           return (
@@ -2789,7 +2790,7 @@ function SocialPostsPageContent() {
             description="Keep each social post in one card from Draft to Published."
             primaryAction={
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {viewOnly ? null : (
+                {!canCreatePost ? null : (
                   <Button
                     type="button"
                     variant="primary"

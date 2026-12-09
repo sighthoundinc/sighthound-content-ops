@@ -76,6 +76,8 @@ export default function IdeasPage() {
   const canCreateBlog = permissionContract.canCreateBlog;
   const isAdmin = useMemo(() => getUserRoles(profile).includes("admin"), [profile]);
   const viewOnly = isViewOnly(profile);
+  const canCreateIdea = hasPermission("create_idea") && !viewOnly;
+  const canCreateSocialPost = hasPermission("create_social_post") && !viewOnly;
 
   const loadIdeas = async () => {
     // Keep cached rows on screen while refreshing; skeleton only when empty.
@@ -453,7 +455,7 @@ export default function IdeasPage() {
             title="Ideas"
             description="Capture ideas quickly, then convert them into scheduled blog assignments."
             primaryAction={
-              viewOnly ? null : (
+              !canCreateIdea ? null : (
                 <Button
                   type="button"
                   variant="primary"
@@ -470,7 +472,7 @@ export default function IdeasPage() {
 
           <form
             onSubmit={handleQuickIdeaSubmit}
-            className={viewOnly ? "hidden" : "rounded-md border border-[color:var(--sh-gray-200)] bg-[color:var(--sh-gray)] p-3"}
+            className={!canCreateIdea ? "hidden" : "rounded-md border border-[color:var(--sh-gray-200)] bg-[color:var(--sh-gray)] p-3"}
           >
             <label className="block text-sm font-medium text-ink">
               Quick capture
@@ -583,16 +585,18 @@ export default function IdeasPage() {
 
                     {/* Action Buttons */}
                     <div className={viewOnly ? "hidden" : "mt-3 flex flex-wrap gap-2"}>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          openEditModal(idea);
-                        }}
-                      >
-                        Edit Idea
-                      </Button>
+                      {idea.created_by === user?.id || isAdmin ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            openEditModal(idea);
+                          }}
+                        >
+                          Edit Idea
+                        </Button>
+                      ) : null}
                       {canCreateBlog ? (
                         <Button
                           type="button"
@@ -605,21 +609,23 @@ export default function IdeasPage() {
                           Convert to Blog
                         </Button>
                       ) : null}
-                      <Button
-                        type="button"
-                        variant={canCreateBlog ? "secondary" : "primary"}
-                        size="sm"
-                        onClick={() => {
-                          const search = new URLSearchParams({
-                            create: "1",
-                            title: idea.title,
-                          });
-                          router.push(`/social-posts?${search.toString()}`);
-                        }}
-                      >
-                        Convert to Social Post
-                      </Button>
-                      {idea.created_by === user?.id || isAdmin ? (
+                      {canCreateSocialPost ? (
+                        <Button
+                          type="button"
+                          variant={canCreateBlog ? "secondary" : "primary"}
+                          size="sm"
+                          onClick={() => {
+                            const search = new URLSearchParams({
+                              create: "1",
+                              title: idea.title,
+                            });
+                            router.push(`/social-posts?${search.toString()}`);
+                          }}
+                        >
+                          Convert to Social Post
+                        </Button>
+                      ) : null}
+                      {isAdmin ? (
                         <Button
                           type="button"
                           variant="ghost"

@@ -9,6 +9,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserRoles } from "@/lib/roles";
 import { resolveActiveProfileContext } from "@/lib/server-permissions";
+import { notifyAdminsAiUnavailable } from "@/lib/in-app-notify";
+import { createAdminClient } from "@/lib/supabase/server";
 import {
   createClient,
   type PostgrestError,
@@ -296,6 +298,19 @@ function deriveAssignee(
   // Same "who acts now" the answers use, so the pill can't disagree with them.
   const party = getActingParty(facts);
   return party?.name ? { name: party.name, role: party.role } : null;
+}
+
+// Billing, quota and configuration problems are for admins: they get the
+// reason (and one bell notice a day); everyone else just sees that the AI is
+// unavailable, with no billing wording.
+function reportGeminiSkipped(isAdmin: boolean): string | undefined {
+  const code = getLastGeminiFailure();
+  if (!code) return undefined;
+  const reason = describeGeminiFailure(code);
+  if (code === "credits_depleted" || code === "rate_limited" || code === "unconfigured") {
+    void notifyAdminsAiUnavailable(createAdminClient(), reason);
+  }
+  return isAdmin ? reason : undefined;
 }
 
 export async function POST(
@@ -643,11 +658,7 @@ export async function POST(
     // can display it alongside the provenance chip.
     const fallbackReason =
       responseSource === "deterministic"
-        ? (() => {
-            const code = getLastGeminiFailure();
-            if (!code) return undefined;
-            return describeGeminiFailure(code);
-          })()
+        ? reportGeminiSkipped(request.userRole === "admin")
         : undefined;
 
     const apiResponse = resultToAPIResponse(result, {
@@ -773,7 +784,7 @@ async function handleWorkspaceRequest(
     preferComplexModel: snapshot.truncated,
   });
 
-  const deterministicFallbackAnswer = buildDeterministicWorkspaceAnswer(snapshot);
+  const deterministicFallbackAnswer = buildDeterministicWorkspaceAnswer(snapshot, normalizedPrompt);
 
   const answer =
     gemini && !gemini.validatorFailed ? gemini.answer : deterministicFallbackAnswer;
@@ -806,10 +817,7 @@ async function handleWorkspaceRequest(
       aiModel: gemini?.model,
       fallbackReason:
         responseSource === "deterministic"
-          ? (() => {
-              const code = getLastGeminiFailure();
-              return code ? describeGeminiFailure(code) : undefined;
-            })()
+          ? reportGeminiSkipped(request.userRole === "admin")
           : undefined,
       links: itemLinks.length
         ? itemLinks

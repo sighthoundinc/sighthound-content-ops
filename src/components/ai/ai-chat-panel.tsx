@@ -42,6 +42,19 @@ export function AIChatPanel() {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [isOpen, closePanel]);
 
+  // The follow-up box is disabled while an answer loads, which drops focus to
+  // the page. Put it back so the next sentence is typed here, not into the
+  // page's shortcuts.
+  useEffect(() => {
+    if (!isOpen || isLoading || turns.length === 0) return;
+    const frame = requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLInputElement>('aside[aria-label="Ask AI"] input')
+        ?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen, isLoading, turns.length]);
+
   // Rotate loading hints every 1.8s while analysing.
   useEffect(() => {
     if (!isLoading) {

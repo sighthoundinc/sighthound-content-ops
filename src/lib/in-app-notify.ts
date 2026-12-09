@@ -38,6 +38,41 @@ const OWNER_EVENTS = new Set([
 // Blogs have no reviewer field: whoever may request revisions reviews them.
 const REVIEWER_EVENTS = new Set(["writer_submitted", "publisher_review"]);
 
+const AI_NOTICE_TITLE = "Ask AI is running on its basic view";
+
+// One bell notice a day for admins when the AI model is skipped for billing,
+// quota or configuration reasons, so the problem is seen without anyone
+// having to ask the assistant.
+export async function notifyAdminsAiUnavailable(adminClient: AdminClient, reason: string) {
+  try {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data: recent } = await adminClient
+      .from("user_notifications")
+      .select("id")
+      .eq("title", AI_NOTICE_TITLE)
+      .gte("created_at", since)
+      .limit(1);
+    if ((recent ?? []).length > 0) return;
+    const { data: admins } = await adminClient
+      .from("profiles")
+      .select("id")
+      .eq("is_active", true)
+      .or("role.eq.admin,user_roles.cs.{admin}");
+    const rows = (admins ?? []).map((admin: { id: string }) => ({
+      user_id: admin.id,
+      type: "awaiting_action",
+      title: AI_NOTICE_TITLE,
+      message: `Because ${reason}.`,
+      href: "/settings",
+    }));
+    if (rows.length === 0) return;
+    const { error } = await adminClient.from("user_notifications").insert(rows);
+    if (error) console.warn("[notifyAdminsAiUnavailable] failed", error.message);
+  } catch (error) {
+    console.warn("[notifyAdminsAiUnavailable] failed", error);
+  }
+}
+
 export async function recordInAppNotifications(
   adminClient: AdminClient,
   input: {

@@ -16,7 +16,9 @@ import { ACTIVE_SOCIAL_STATUSES } from "@/lib/task-logic";
 import { getWorkflowStage, WORKFLOW_STAGE_LABELS } from "@/lib/status";
 import {
   getPublisherTaskActionState,
+  getSelectedBlogTaskCandidate,
   getWriterTaskActionState,
+  type BlogTaskAssignmentEntry,
 } from "@/lib/task-action-state";
 import { getStatusActorId } from "@/lib/social-post-workflow";
 import type {
@@ -56,6 +58,8 @@ export interface WorkspaceSnapshot {
   awaitingMeCount: number;
   /** True when the team has more open items than `items` holds. */
   truncated: boolean;
+  /** Names of teammates who have a move waiting, for "what is X working on?". */
+  people: string[];
   items: WorkspaceItem[];
 }
 
@@ -113,6 +117,8 @@ export function summariseWorkspace(input: {
   names: Map<string, string>;
   today: string;
   now?: Date;
+  // The caller's pending review assignments per blog, as My Tasks counts them.
+  reviewAssignments?: Map<string, BlogTaskAssignmentEntry[]>;
 }): WorkspaceSnapshot {
   const { userId, names, today } = input;
   const now = input.now ?? new Date();
@@ -122,6 +128,15 @@ export function summariseWorkspace(input: {
     const writerStatus = (row.writer_status ?? "not_started") as WriterStageStatus;
     const publisherStatus = (row.publisher_status ?? "not_started") as PublisherStageStatus;
     const workflowStage = getWorkflowStage({ writerStatus, publisherStatus });
+    const reviewEntries = input.reviewAssignments?.get(row.id) ?? [];
+    const myTask = getSelectedBlogTaskCandidate({
+      userId,
+      writerId: row.writer_id,
+      publisherId: row.publisher_id,
+      writerStatus,
+      publisherStatus,
+      assignmentEntries: reviewEntries,
+    });
     const inWriting = workflowStage === "writing";
     // Same rules the Tasks page uses to decide whose move it is.
     const actorId = inWriting
@@ -148,8 +163,12 @@ export function summariseWorkspace(input: {
       scheduledDate: row.scheduled_publish_date,
       overdue: isOverdue(row.scheduled_publish_date, today),
       daysSinceUpdate: daysBetween(row.updated_at, now),
-      mine: row.writer_id === userId || row.publisher_id === userId,
-      awaitingMe: actorId === userId,
+      mine:
+        row.writer_id === userId ||
+        row.publisher_id === userId ||
+        reviewEntries.length > 0,
+      // The same function My Tasks and the dashboard use, so the counts agree.
+      awaitingMe: myTask?.actionState === "action_required",
     };
   });
 
@@ -191,6 +210,9 @@ export function summariseWorkspace(input: {
     mineCount: all.filter((item) => item.mine).length,
     awaitingMeCount: all.filter((item) => item.awaitingMe).length,
     truncated: all.length > WORKSPACE_MAX_ITEMS,
+    people: Array.from(
+      new Set(all.map((item) => item.waitingOn).filter((name): name is string => Boolean(name)))
+    ),
     items: all.slice(0, WORKSPACE_MAX_ITEMS),
   };
 }
@@ -200,7 +222,7 @@ export async function buildWorkspaceSnapshot(
   userId: string,
   timeZone = "America/New_York"
 ): Promise<WorkspaceSnapshot> {
-  const [blogResult, socialResult] = await Promise.all([
+  const [blogResult, socialResult, assignmentResult] = await Promise.all([
     supabase
       .from("blogs")
       .select(
@@ -216,7 +238,28 @@ export async function buildWorkspaceSnapshot(
       )
       .in("status", ACTIVE_SOCIAL_STATUSES)
       .limit(FETCH_LIMIT),
+    // The caller's pending review tasks: My Tasks counts these as waiting on them.
+    supabase
+      .from("task_assignments")
+      .select("blog_id,task_type")
+      .eq("assigned_to_user_id", userId)
+      .eq("status", "pending"),
   ]);
+  const reviewAssignments = new Map<string, BlogTaskAssignmentEntry[]>();
+  // A failed read here only loses review tasks; the rest of the snapshot stands.
+  for (const row of (assignmentResult.error ? [] : assignmentResult.data ?? []) as Array<{
+    blog_id: string | null;
+    task_type: string | null;
+  }>) {
+    if (
+      row.blog_id &&
+      (row.task_type === "writer_review" || row.task_type === "publisher_review")
+    ) {
+      const entries = reviewAssignments.get(row.blog_id) ?? [];
+      entries.push({ taskType: row.task_type });
+      reviewAssignments.set(row.blog_id, entries);
+    }
+  }
 
   // A failed read must not be reported as "the team has 0 open items".
   const failed = blogResult.error ?? socialResult.error;
@@ -253,6 +296,7 @@ export async function buildWorkspaceSnapshot(
     blogs,
     social,
     names,
+    reviewAssignments,
     today: todayInTimezone(timeZone),
   });
 }
@@ -264,8 +308,31 @@ const MAX_ITEM_LINKS = 6;
  * Used when the AI model is unavailable. It ignores the question, so it lists
  * what most questions are after: the caller's next moves and what is overdue.
  */
-export function buildDeterministicWorkspaceAnswer(snapshot: WorkspaceSnapshot): string {
+export function buildDeterministicWorkspaceAnswer(
+  snapshot: WorkspaceSnapshot,
+  question = ""
+): string {
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  // "What is Ali working on?": list that person's open moves instead of the
+  // generic summary. Matched on the full name or the first name.
+  const asked = question.toLowerCase();
+  const person = snapshot.people.find((name) => {
+    const lower = name.toLowerCase();
+    return asked.includes(lower) || asked.includes(lower.split(/\s+/)[0]!);
+  });
+  if (person && /\b(working|doing|on|waiting|has|have|plate|busy)\b/.test(asked)) {
+    const theirs = snapshot.items.filter((item) => item.waitingOn === person);
+    const lines = [
+      `${person} has ${plural(theirs.length, "item")} waiting on them${snapshot.truncated ? " (in the 40 most relevant)" : ""}.`,
+    ];
+    for (const item of theirs.slice(0, FALLBACK_LIST_LIMIT * 2)) {
+      lines.push(`- ${item.title} (${item.stage}${item.overdue ? ", past its date" : ""})`);
+    }
+    if (theirs.length > FALLBACK_LIST_LIMIT * 2) {
+      lines.push(`- and ${theirs.length - FALLBACK_LIST_LIMIT * 2} more`);
+    }
+    return lines.join("\n");
+  }
   const summary = [
     `The team has ${plural(snapshot.blogsCount, "blog")} and ${plural(snapshot.socialCount, "social post")} open.`,
     snapshot.mineCount > 0

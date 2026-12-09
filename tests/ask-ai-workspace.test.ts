@@ -153,3 +153,31 @@ describe("Ask AI workspace snapshot", () => {
     expect(buildWorkspaceItemLinks("Nothing is late.", items)).toEqual([]);
   });
 });
+
+describe("fallback answers", () => {
+  const run = (blogs: WorkspaceBlogRow[], social: WorkspaceSocialRow[], extra = {}) =>
+    summariseWorkspace({ userId: ME, blogs, social, names, today: "2026-12-02", now, ...extra });
+
+  test("'what is Ali working on' lists Ali's items, not the generic summary", () => {
+    const snapshot = run(
+      [blog({ id: "b1", title: "Edge ALPR guide", writer_id: "u-ali", writer_status: "in_progress" })],
+      [post({ id: "s1", title: "Redactor teaser", status: "draft", worker_user_id: "u-ali" })]
+    );
+    const answer = buildDeterministicWorkspaceAnswer(snapshot, "What is Ali working on?");
+    expect(answer).toMatch(/^Ali Khan has 2 items waiting on them/);
+    expect(answer).toContain("Edge ALPR guide");
+    expect(answer).toContain("Redactor teaser");
+    expect(answer).not.toMatch(/waiting on you/);
+  });
+
+  test("a review task counts as waiting on you, as in My Tasks", () => {
+    const reviewAssignments = new Map([["b1", [{ taskType: "writer_review" as const }]]]);
+    const snapshot = run(
+      [blog({ id: "b1", writer_id: "u-ali", publisher_id: null, writer_status: "pending_review" })],
+      [],
+      { reviewAssignments }
+    );
+    expect(snapshot.awaitingMeCount).toBe(1);
+    expect(run([blog({ id: "b1", writer_id: "u-ali", publisher_id: null, writer_status: "pending_review" })], []).awaitingMeCount).toBe(0);
+  });
+});

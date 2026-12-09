@@ -122,3 +122,17 @@ describe("date-only display (run in separate TZ processes)", () => {
     expect(formatDateOnly(input)).toBe("");
   });
 });
+
+describe("live link problems are explained in plain words", () => {
+  const { getLiveLinkProblem } = jest.requireActual("@/lib/social-post-workflow");
+  test("a home page is named as such and never saves", () => {
+    expect(getLiveLinkProblem("linkedin", "https://www.linkedin.com/")).toMatch(/home page/);
+  });
+  test("a real post link has no problem", () => {
+    expect(getLiveLinkProblem("linkedin", "https://www.linkedin.com/posts/acme_activity-123")).toBeNull();
+  });
+  test("the wrong site and a missing https are explained", () => {
+    expect(getLiveLinkProblem("instagram", "https://example.com/p/abc")).toMatch(/Instagram post link/);
+    expect(getLiveLinkProblem("facebook", "http://www.facebook.com/acme/posts/1")).toMatch(/https/);
+  });
+});

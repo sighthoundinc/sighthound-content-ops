@@ -34,6 +34,7 @@ import {
 import { validateBlogRelation } from "@/lib/shape-validation";
 import {
   canUserActOnStatus,
+  getLiveLinkProblem,
   REQUIRED_FIELDS_FOR_STATUS,
 } from "@/lib/social-post-workflow";
 import {
@@ -1593,6 +1594,11 @@ export default function SocialPostEditorPage() {
       showError("Couldn't detect platform. Use a LinkedIn, Facebook, or Instagram URL.");
       return;
     }
+    const problem = getLiveLinkProblem(detectedPlatform, parsedUrl.toString());
+    if (problem) {
+      showError(problem);
+      return;
+    }
     setLiveLinkDrafts((previous) => ({
       ...previous,
       [detectedPlatform]: parsedUrl.toString(),
@@ -1647,6 +1653,14 @@ export default function SocialPostEditorPage() {
     if (!post || !user?.id) {
       showError(VALIDATION_MESSAGES.sessionExpired);
       return;
+    }
+    for (const platform of SOCIAL_PLATFORMS) {
+      const draft = (liveLinkDrafts[platform] ?? "").trim();
+      const problem = draft ? getLiveLinkProblem(platform, draft) : null;
+      if (problem) {
+        showError(problem);
+        return;
+      }
     }
     setIsLiveLinksSaving(true);
     const supabase = getSupabaseBrowserClient();

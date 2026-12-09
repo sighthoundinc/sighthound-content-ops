@@ -33,9 +33,6 @@ export function getApiErrorMessage(
   payload: ApiResponseEnvelope | null | undefined,
   fallback: string
 ) {
-  const message = payload?.error?.trim() || fallback;
-  if (payload?.errorCode) {
-    return `${message} (${payload.errorCode})`;
-  }
-  return message;
+  // The code is for logs and tests, not for people reading a toast.
+  return payload?.error?.trim() || fallback;
 }

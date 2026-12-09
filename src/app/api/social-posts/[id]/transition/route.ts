@@ -291,7 +291,10 @@ export const POST = withApiContract(async function POST(
       if (linksError || !links?.some(isValidSocialLiveLink)) {
         return NextResponse.json(
           {
-            error: "Cannot publish without at least one live link",
+            error:
+              !linksError && links && links.length > 0
+                ? "None of the saved links is a valid post link (for example a home page was saved). Fix the link, then publish."
+                : "Cannot publish without at least one live link",
           },
           { status: 400 }
         );

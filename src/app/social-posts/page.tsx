@@ -72,7 +72,7 @@ import {
   SOCIAL_POST_TYPES,
   SOCIAL_POST_TYPE_LABELS,
 } from "@/lib/status";
-import { canUserActOnStatus, isExecutionStage } from "@/lib/social-post-workflow";
+import { canUserActOnStatus, getLiveLinkProblem, isExecutionStage } from "@/lib/social-post-workflow";
 import { socialPostStatusChangedNotification } from "@/lib/notification-helpers";
 import { canReviewSocialPosts } from "@/lib/permissions";
 import { getUserRoles, isViewOnly } from "@/lib/roles";
@@ -2146,6 +2146,14 @@ function SocialPostsPageContent() {
   const handleSaveLinks = async () => {
     if (!activePost || !user?.id) {
       return;
+    }
+    for (const platform of SOCIAL_PLATFORMS) {
+      const draft = (panelLinksDraft[platform] ?? "").trim();
+      const problem = draft ? getLiveLinkProblem(platform, draft) : null;
+      if (problem) {
+        setPanelError(problem);
+        return;
+      }
     }
     setIsLinksSaving(true);
     setPanelError(null);

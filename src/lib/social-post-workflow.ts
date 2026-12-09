@@ -162,6 +162,36 @@ export function isValidSocialLiveLink(link: { platform?: unknown; url?: unknown 
   }
 }
 
+const LIVE_LINK_PLATFORM_NAMES: Record<string, string> = {
+  linkedin: "LinkedIn",
+  facebook: "Facebook",
+  instagram: "Instagram",
+};
+
+// Plain-language reason a live link cannot be saved, or null when it is fine.
+// Same rule as isValidSocialLiveLink, so a link that saves can also publish.
+export function getLiveLinkProblem(platform: string, url: string): string | null {
+  if (isValidSocialLiveLink({ platform, url })) {
+    return null;
+  }
+  const name = LIVE_LINK_PLATFORM_NAMES[platform] ?? "this platform";
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") {
+      return `The ${name} link must start with https://.`;
+    }
+    if (parsed.username || parsed.password || parsed.port) {
+      return `The ${name} link can't contain a login or port. Paste the plain post link.`;
+    }
+    if (parsed.pathname === "/") {
+      return `That's the ${name} home page. Paste the link to the post itself.`;
+    }
+  } catch {
+    return `That isn't a valid link. Paste the ${name} post's URL.`;
+  }
+  return `That isn't a ${name} post link. Paste the post's URL from ${name}.`;
+}
+
 export function canUserActOnStatus(options: {
   status: SocialPostStatus;
   workerUserId: string | null;

@@ -1,5 +1,8 @@
 "use client";
 
+import { neutralizeCsvFormula } from "@/lib/csv-safe";
+import { getDateKeyInTimezone } from "@/lib/calendar";
+import { addDaysToDateKey } from "@/lib/date-key";
 import { hasClientCache, readClientCache, writeClientCache } from "@/lib/client-cache";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -357,7 +360,8 @@ const DASHBOARD_COLUMN_HIDDEN_STORAGE_KEY = "dashboard-column-hidden:v1";
 
 const isDashboardColumnKey = (value: string): value is DashboardColumnKey =>
   value in DASHBOARD_COLUMN_LABELS;
-const escapeCsvValue = (value: string) => `"${value.replaceAll("\"", "\"\"")}"`;
+const escapeCsvValue = (value: string) =>
+  `"${neutralizeCsvFormula(value).replaceAll("\"", "\"\"")}"`;
 
 const normalizeDashboardColumnOrder = (value: unknown): DashboardColumnKey[] => {
   if (!Array.isArray(value)) {
@@ -1992,11 +1996,9 @@ export default function DashboardPage() {
       overrides: DashboardRowFilterOverrides = {}
     ) => {
       const now = new Date();
-      const todayStart = new Date(now);
-      todayStart.setHours(0, 0, 0, 0);
-      const nextSevenDaysEnd = new Date(todayStart);
-      nextSevenDaysEnd.setDate(todayStart.getDate() + 6);
-      nextSevenDaysEnd.setHours(23, 59, 59, 999);
+      // Day boundaries follow the profile time zone, like the calendar and tasks pages.
+      const todayKey = getDateKeyInTimezone(now, profile?.timezone ?? undefined);
+      const nextSevenDaysEndKey = addDaysToDateKey(todayKey, 6);
       const sevenDaysAgo = new Date(now);
       sevenDaysAgo.setDate(now.getDate() - 7);
       const effectiveSearch = (overrides.search ?? debouncedSearch).toLowerCase().trim();
@@ -2031,10 +2033,8 @@ export default function DashboardPage() {
         if (!dateValue) {
           return false;
         }
-        const dateTime = new Date(`${dateValue}T00:00:00`).getTime();
-        return (
-          dateTime >= todayStart.getTime() && dateTime <= nextSevenDaysEnd.getTime()
-        );
+        const dateKey = dateValue.slice(0, 10);
+        return dateKey >= todayKey && dateKey <= nextSevenDaysEndKey;
       };
       const isPublishedInLastSevenDays = () => {
         if (row.lifecycle_bucket !== "published") {
@@ -2056,9 +2056,6 @@ export default function DashboardPage() {
         return publishedAt >= sevenDaysAgo.getTime() && publishedAt <= now.getTime();
       };
       const scheduledDate = row.scheduled_date;
-      const scheduledTimestamp = scheduledDate
-        ? new Date(`${scheduledDate}T00:00:00`).getTime()
-        : null;
       const isScheduledInNextSevenDays = isInNextSevenDays(scheduledDate);
       const isPublishedRecent = isPublishedInLastSevenDays();
       const searchHaystack = [
@@ -2145,8 +2142,8 @@ export default function DashboardPage() {
             return scheduledDate === null;
           }
           return (
-            scheduledTimestamp !== null &&
-            scheduledTimestamp < todayStart.getTime() &&
+            scheduledDate !== null &&
+            scheduledDate.slice(0, 10) < todayKey &&
             row.lifecycle_bucket !== "published"
           );
         });
@@ -2231,6 +2228,7 @@ export default function DashboardPage() {
       crossWorkflowFilters,
       debouncedSearch,
       lens,
+      profile?.timezone,
       publisherFilters,
       publisherStatusFilters,
       siteFilters,

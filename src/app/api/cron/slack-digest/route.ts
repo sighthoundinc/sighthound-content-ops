@@ -2,7 +2,9 @@ import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { withApiContract } from "@/lib/api-contract";
-import { getCurrentDateIso, getOverdueUpdatedAtCutoffIso } from "@/lib/overdue-window";
+import { getDateKeyInTimezone } from "@/lib/calendar";
+import { getOverdueUpdatedAtCutoffIso } from "@/lib/overdue-window";
+import { ACTIVE_SOCIAL_STATUSES } from "@/lib/task-logic";
 import { emitWorkflowSlackEvent } from "@/lib/server-slack-emitter";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -20,7 +22,13 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const adminClient = createAdminClient();
-  const today = getCurrentDateIso();
+  // "Past its date" follows the workspace time zone, not UTC.
+  const { data: settings } = await adminClient
+    .from("app_settings")
+    .select("timezone")
+    .eq("id", 1)
+    .maybeSingle();
+  const today = getDateKeyInTimezone(new Date(), settings?.timezone || "America/Chicago");
 
   const [blogs, review, publish] = await Promise.all([
     adminClient
@@ -38,7 +46,7 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
     adminClient
       .from("social_posts")
       .select("title")
-      .eq("status", "ready_to_publish")
+      .in("status", ACTIVE_SOCIAL_STATUSES)
       .lt("scheduled_date", today),
   ]);
   const failed = blogs.error ?? review.error ?? publish.error;

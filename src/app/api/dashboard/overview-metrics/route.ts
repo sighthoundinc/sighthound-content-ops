@@ -9,6 +9,8 @@ import {
   isMissingBlogDateColumnsError,
   normalizeBlogRows,
 } from "@/lib/blog-schema";
+import { getDateKeyInTimezone } from "@/lib/calendar";
+import { addDaysToDateKey } from "@/lib/date-key";
 import { requirePermission } from "@/lib/server-permissions";
 import {
   buildUserScopedResponseCacheKey,
@@ -111,11 +113,13 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
       .filter((postId): postId is string => !!postId);
 
     const now = new Date();
-    const todayStart = new Date(now);
-    todayStart.setHours(0, 0, 0, 0);
-    const nextSevenDaysEnd = new Date(todayStart);
-    nextSevenDaysEnd.setDate(todayStart.getDate() + 6);
-    nextSevenDaysEnd.setHours(23, 59, 59, 999);
+    const { data: timezoneRow } = await adminClient
+      .from("profiles")
+      .select("timezone")
+      .eq("id", profile.id)
+      .maybeSingle();
+    const todayKey = getDateKeyInTimezone(now, timezoneRow?.timezone ?? undefined);
+    const nextSevenDaysEndKey = addDaysToDateKey(todayKey, 6);
     const sevenDaysAgo = new Date(now);
     sevenDaysAgo.setDate(now.getDate() - 7);
     const sevenDaysAgoIso = sevenDaysAgo.toISOString();
@@ -124,8 +128,8 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
       if (!dateValue) {
         return false;
       }
-      const dateTime = new Date(`${dateValue}T00:00:00`).getTime();
-      return dateTime >= todayStart.getTime() && dateTime <= nextSevenDaysEnd.getTime();
+      const dateKey = dateValue.slice(0, 10);
+      return dateKey >= todayKey && dateKey <= nextSevenDaysEndKey;
     };
     const isInLastSevenDays = (dateValue: string | null) => {
       if (!dateValue) {

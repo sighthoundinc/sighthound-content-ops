@@ -159,9 +159,8 @@ export function AppShell({
   const userRoles = getUserRoles(profile);
   const isAdmin = userRoles.includes("admin");
   const canManagePermissions = isAdmin;
-  const canManageSocialPosts =
-    !isViewOnly(profile) &&
-    (permissionContract.canViewDashboard || permissionContract.canOverrideWorkflow);
+  const canCreateIdeas = !isViewOnly(profile) && hasPermission("create_idea");
+  const canManageSocialPosts = !isViewOnly(profile) && hasPermission("create_social_post");
   const profileDisplayName = profile?.display_name || profile?.full_name || "Account";
   const profileInitials = profileDisplayName
     .split(" ")
@@ -216,7 +215,7 @@ export function AppShell({
         keys: ["G"],
       },
     ];
-    if (canCreateBlogs || canManageSocialPosts) {
+    if (canCreateBlogs || canCreateIdeas || canManageSocialPosts) {
       shortcuts.push({
         id: "global-quick-create",
         label: "Quick create",
@@ -224,7 +223,7 @@ export function AppShell({
       });
     }
     return shortcuts;
-  }, [canCreateBlogs, canManageSocialPosts]);
+  }, [canCreateBlogs, canCreateIdeas, canManageSocialPosts]);
 
   // Reset sidebar scroll position on route change to prevent random jumps
   useEffect(() => {
@@ -299,6 +298,8 @@ export function AppShell({
         shortcut: MAIN_CREATE_SHORTCUTS.newBlog,
         isDirectShortcut: true,
       });
+    }
+    if (canCreateIdeas) {
       items.push({
         id: "new-idea",
         label: "New Idea",
@@ -317,7 +318,7 @@ export function AppShell({
       });
     }
     return items;
-  }, [canCreateBlogs, canManageSocialPosts]);
+  }, [canCreateBlogs, canCreateIdeas, canManageSocialPosts]);
   const isQuickViewActive = Boolean(
     quickViewSnapshot &&
       user?.id &&
@@ -426,7 +427,7 @@ export function AppShell({
 
       if (
         event.key.toLowerCase() === QUICK_CREATE_SHORTCUT_KEY.toLowerCase() &&
-        (canCreateBlogs || canManageSocialPosts)
+        (canCreateBlogs || canCreateIdeas || canManageSocialPosts)
       ) {
         const activeModal = getActiveModal();
         if (activeModal && activeModal !== "app-shell-quick-create") {
@@ -463,6 +464,7 @@ export function AppShell({
     };
   }, [
     canCreateBlogs,
+    canCreateIdeas,
     canManageSocialPosts,
     executeQuickCreateItem,
     activeQuickCreateIndex,

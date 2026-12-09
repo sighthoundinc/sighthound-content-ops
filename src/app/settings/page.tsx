@@ -163,7 +163,7 @@ function SettingsPageContent() {
   const [newEmail, setNewEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newFullName, setNewFullName] = useState("");
-  const [newRole, setNewRole] = useState<AppRole>("writer");
+  const [newRole, setNewRole] = useState<AppRole>("viewer");
   const [userRoleFilter, setUserRoleFilter] = useState<AppRole | "all">("all");
   const [userActiveFilter, setUserActiveFilter] = useState<"all" | "active" | "inactive">(
     "all"
@@ -541,7 +541,7 @@ function SettingsPageContent() {
     setNewEmail("");
     setNewPassword("");
     setNewFullName("");
-    setNewRole("writer");
+    setNewRole("viewer");
     setIsCreatingUser(false);
     await loadUsers();
   };
@@ -1418,31 +1418,6 @@ function SettingsPageContent() {
                         }}
                       >
                         Review Cleanup
-                      </button>
-                  </div>
-                </section>
-              ) : null}
-              {isAdminUser && canDeleteUsers ? (
-                <section className="rounded-lg border border-rose-300 bg-rose-100/50 p-4">
-                  <h3 className="text-base font-semibold text-rose-900">
-                    Danger Zone · Wipe App Clean
-                  </h3>
-                  <p className="mt-1 text-sm text-rose-800/90">
-                    Factory reset the entire app. Removes all content, users, and history—except your admin account.
-                  </p>
-                  <p className="mt-2 text-xs font-medium text-rose-900">
-                    This action cannot be undone.
-                  </p>
-                  <div className="mt-4">
-                      <button
-                        type="button"
-                        disabled={isWipingAppClean}
-                        className="rounded-md bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
-                        onClick={() => {
-                          setIsWipeAppCleanModalOpen(true);
-                        }}
-                      >
-                        Wipe App Clean
                       </button>
                   </div>
                 </section>
@@ -2370,6 +2345,31 @@ function SettingsPageContent() {
                     </div>
                   </div>
                 </div>
+              ) : null}
+              {isAdminUser && canDeleteUsers ? (
+                <section className="rounded-lg border border-rose-300 bg-rose-100/50 p-4">
+                  <h3 className="text-base font-semibold text-rose-900">
+                    Danger Zone · Wipe App Clean
+                  </h3>
+                  <p className="mt-1 text-sm text-rose-800/90">
+                    Factory reset the entire app. Removes all content, users, and history—except your admin account.
+                  </p>
+                  <p className="mt-2 text-xs font-medium text-rose-900">
+                    This action cannot be undone.
+                  </p>
+                  <div className="mt-4">
+                      <button
+                        type="button"
+                        disabled={isWipingAppClean}
+                        className="rounded-md bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                        onClick={() => {
+                          setIsWipeAppCleanModalOpen(true);
+                        }}
+                      >
+                        Wipe App Clean
+                      </button>
+                  </div>
+                </section>
               ) : null}
             </>
           )}

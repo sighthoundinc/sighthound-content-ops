@@ -400,7 +400,7 @@ function CalendarBlogEventCard({
           )}
           <span className="font-semibold">{getSiteShortLabel(blog.site)} Blog</span>
         </div>
-        <p className="mt-0.5 truncate text-sm font-medium text-ink">
+        <p className="mt-0.5 truncate text-sm font-medium text-ink" title={blog.title}>
           {truncateWithEllipsis(blog.title, maxTitleLength)}
         </p>
       </div>
@@ -440,7 +440,7 @@ function CalendarSocialEventCard({
           )}
           <span className="font-semibold">{getSiteShortLabel(socialSite)} Social</span>
         </div>
-        <p className="mt-0.5 truncate text-sm font-medium text-ink">
+        <p className="mt-0.5 truncate text-sm font-medium text-ink" title={post.title}>
           {compact ? "" : `${SOCIAL_POST_TYPE_LABELS[post.type]}: `}
           {truncateWithEllipsis(post.title, maxTitleLength)}
         </p>
@@ -511,6 +511,10 @@ export default function CalendarPage() {
     })
   );
   const canDragCalendarBlogs = permissionContract.canCalendarDragReschedule;
+  // The month and week grids don't fit a phone, so open on the agenda list.
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 639px)").matches) setMode("stream");
+  }, []);
   useEffect(() => {
     setCursorDate((prev) => {
       const currentWeekStart = startOfWeek(new Date(), {
@@ -1558,7 +1562,7 @@ export default function CalendarPage() {
                   ? format(cursorDate, "MMMM yyyy")
                   : mode === "stream"
                     ? "Stream · centered on today"
-                    : ""}
+                    : `${format(startOfWeek(cursorDate, { weekStartsOn: normalizedWeekStart }), "MMM d")} – ${format(endOfWeek(cursorDate, { weekStartsOn: normalizedWeekStart }), "MMM d, yyyy")}`}
               </div>
 
               {/* Navigation cluster (center) */}

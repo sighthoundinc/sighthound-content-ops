@@ -4,6 +4,17 @@ Tracks changes to authoritative documentation under `docs/` and repo-root docs. 
 
 Newest entries first.
 
+## 2026-12-09 (walkthrough fixes)
+
+### Changed — `HOW_TO_USE_APP.md`, `/resources`
+
+- Dashboard "Published last 7 days" counts blogs, refreshed blogs and social posts and uses the same publish date as its rows; "Awaiting live link" is counted by status.
+- Live links are checked when saved, with a plain reason. Missing blogs/posts say so instead of "try again".
+- Blogs list defaults to Include Unpublished; dashboard table defaults to open work by scheduled date; Inbox is in the sidebar; the bell lists every unread item; stage-change notifications default off (migration `20261210120000`).
+- Ask AI basic view answers "what is X working on?", counts "waiting on you" like My Tasks, shows billing reasons to admins only (plus one bell notice a day), and keeps focus in the input.
+- Calendar: full title on hover, Week shows its date range, phones open on Stream. Settings: Danger Zone last; Create User defaults to viewer.
+- `/resources` links the detailed user guide (`public/relay-user-guide.md`).
+
 ## 2026-12-09 (login PR leftovers)
 
 ### Changed — `SPECIFICATION.md`, `OPERATIONS.md`

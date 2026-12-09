@@ -49,6 +49,17 @@ export default function ResourcesPage() {
             description="A friendly walkthrough of how work moves through Content Relay — who acts next, what each stage expects, and where to go when you get stuck."
           />
 
+          <p className="text-sm text-navy-500">
+            Want it offline?{" "}
+            <a
+              href="/relay-user-guide.md"
+              download="relay-user-guide.md"
+              className="font-medium text-sky-700 underline underline-offset-2"
+            >
+              Download the detailed user guide (.md)
+            </a>
+          </p>
+
           <Section id="quick-nav" title="Quick navigation">
             <p>Not sure where to start? Jump straight to the part you need:</p>
             <ul className="grid gap-2 sm:grid-cols-2 sm:gap-3">

@@ -720,7 +720,7 @@ export default function SocialPostEditorPage() {
         // else's change (or a status move in another tab) would be undone.
         .eq("updated_at", post.updated_at)
         .select(
-          "id,title,product,type,canva_url,canva_page,caption,platforms,scheduled_date,status,associated_blog_id,updated_at,associated_blog:associated_blog_id(id,title,slug,site,live_url)"
+          "id,title,product,type,canva_url,canva_page,caption,platforms,scheduled_date,status,associated_blog_id,updated_at,worker_user_id,reviewer_user_id,associated_blog:associated_blog_id(id,title,slug,site,live_url)"
         )
         .maybeSingle();
       if (saveError) {

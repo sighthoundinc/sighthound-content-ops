@@ -5,6 +5,11 @@ Project-local skills for AI agents working in this repository.
 | Skill | Path | Invocation |
 | --- | --- | --- |
 | `diagnosing-bugs` | [`diagnosing-bugs/SKILL.md`](./diagnosing-bugs/SKILL.md) | Explicit naming or concrete workflow defect |
+| `app-craft-audit` | [`app-craft-audit/SKILL.md`](./app-craft-audit/SKILL.md) | App/UI audits, pre-ship checks, build guards, or fixes from a prior audit |
+
+## app-craft-audit
+
+Behavior-first app and UI audit that ranks findings by severity, distinguishes verified findings from unverified checks, and provides named craft fixes. Use its Audit, Pre-ship, Build guard, or Fix mode as appropriate to the request.
 
 ## diagnosing-bugs
 

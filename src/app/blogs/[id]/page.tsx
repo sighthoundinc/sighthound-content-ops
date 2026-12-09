@@ -14,6 +14,7 @@ import { LinkQuickActions } from "@/components/link-quick-actions";
 import { MarkdownComment } from "@/components/markdown-comment";
 import { PresenceBubbles } from "@/components/presence-bubbles";
 import { EmptyState } from "@/components/empty-state";
+import { LoadErrorState } from "@/components/load-error-state";
 import { ProtectedPage } from "@/components/protected-page";
 import { StatusBadge, WorkflowStageBadge } from "@/components/status-badge";
 import { UnstickThisButton } from "@/components/ai/unstick-this-button";
@@ -1183,7 +1184,7 @@ export default function BlogDetailPage() {
     showSuccess,
   ]);
 
-  if (isLoading || !form) {
+  if (isLoading) {
     return (
       <ProtectedPage>
         <AppShell>
@@ -1198,15 +1199,24 @@ export default function BlogDetailPage() {
     );
   }
 
-  if (!blog) {
+  if (!blog || !form) {
     return (
       <ProtectedPage>
         <AppShell>
+          {error ? (
+            <LoadErrorState
+              description={error}
+              onRetry={() => {
+                window.location.reload();
+              }}
+            />
+          ) : (
           <EmptyState
             title="Blog not found"
             description="This link may be old, or the blog may have been deleted."
             action={{ label: "Back to Blogs", href: "/blogs" }}
           />
+          )}
         </AppShell>
       </ProtectedPage>
     );
@@ -1732,7 +1742,13 @@ export default function BlogDetailPage() {
                       type="button"
                       variant="primary"
                       size="sm"
-                      disabled={!canWriterEdit || !canMarkWritingComplete || isSaving}
+                      disabled={
+                        !canWriterEdit ||
+                        !canMarkWritingComplete ||
+                        !form.writer_id ||
+                        form.google_doc_url.trim().length === 0 ||
+                        isSaving
+                      }
                       onClick={() => {
                         setPendingCompletionAction("writer");
                       }}
@@ -1829,7 +1845,13 @@ export default function BlogDetailPage() {
                       type="button"
                       variant="primary"
                       size="sm"
-                      disabled={!canPublisherEdit || !canMarkPublishingComplete || isSaving}
+                      disabled={
+                        !canPublisherEdit ||
+                        !canMarkPublishingComplete ||
+                        !form.publisher_id ||
+                        form.live_url.trim().length === 0 ||
+                        isSaving
+                      }
                       onClick={() => {
                         setPendingCompletionAction("publisher");
                       }}

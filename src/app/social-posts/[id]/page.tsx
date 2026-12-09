@@ -2214,8 +2214,8 @@ export default function SocialPostEditorPage() {
               ) : null}
             </div>
           ) : null}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px] 2xl:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px] 2xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="min-w-0 space-y-4">
               <section
                 id="social-editor-step-setup"
                 className="space-y-4 rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-4"

@@ -40,6 +40,7 @@ import { CalendarGridSurface, CalendarWeekdayHeaderRow } from "@/components/cale
 import { CalendarTile } from "@/components/calendar-tile";
 import { ConfirmationModal } from "@/components/confirmation-modal";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { getSelectedRowsById } from "@/components/data-table-selection";
 import {
   DATA_PAGE_STACK_CLASS,
   DataPageFilterPills,
@@ -566,6 +567,47 @@ function SocialPostCard({
   );
 }
 
+function sortSocialPosts(
+  postsToSort: readonly SocialPostWithRelations[],
+  sortField: string,
+  sortDirection: "asc" | "desc"
+) {
+  const sorted = [...postsToSort];
+  sorted.sort((a, b) => {
+    let comparison = 0;
+    switch (sortField) {
+      case "title":
+        comparison = a.title.localeCompare(b.title);
+        break;
+      case "status":
+        comparison = a.status.localeCompare(b.status);
+        break;
+      case "product":
+        comparison = a.product.localeCompare(b.product);
+        break;
+      case "type":
+        comparison = a.type.localeCompare(b.type);
+        break;
+      case "scheduled":
+        comparison = (a.scheduled_date ?? "").localeCompare(b.scheduled_date ?? "");
+        break;
+      case "created":
+        comparison = a.created_at.localeCompare(b.created_at);
+        break;
+      case "published": {
+        const aPublishedDate = a.status === "published" ? a.updated_at : "";
+        const bPublishedDate = b.status === "published" ? b.updated_at : "";
+        comparison = aPublishedDate.localeCompare(bPublishedDate);
+        break;
+      }
+      case "updated":
+      default:
+        comparison = a.updated_at.localeCompare(b.updated_at);
+    }
+    return sortDirection === "asc" ? comparison : -comparison;
+  });
+  return sorted;
+}
 export default function SocialPostsPage() {
   return (
     <Suspense fallback={null}>
@@ -1119,41 +1161,7 @@ function SocialPostsPageContent() {
   }, [filteredPosts]);
 
   const sortedListPosts = useMemo(() => {
-    const sorted = [...filteredPosts];
-    sorted.sort((a, b) => {
-      let comparison = 0;
-      switch (listSortField) {
-        case "title":
-          comparison = a.title.localeCompare(b.title);
-          break;
-        case "status":
-          comparison = a.status.localeCompare(b.status);
-          break;
-        case "product":
-          comparison = a.product.localeCompare(b.product);
-          break;
-        case "type":
-          comparison = a.type.localeCompare(b.type);
-          break;
-        case "scheduled":
-          comparison = (a.scheduled_date ?? "").localeCompare(b.scheduled_date ?? "");
-          break;
-        case "created":
-          comparison = a.created_at.localeCompare(b.created_at);
-          break;
-        case "published": {
-          const aPublishedDate = a.status === "published" ? a.updated_at : "";
-          const bPublishedDate = b.status === "published" ? b.updated_at : "";
-          comparison = aPublishedDate.localeCompare(bPublishedDate);
-          break;
-        }
-        case "updated":
-        default:
-          comparison = a.updated_at.localeCompare(b.updated_at);
-      }
-      return listSortDirection === "asc" ? comparison : -comparison;
-    });
-    return sorted;
+    return sortSocialPosts(filteredPosts, listSortField, listSortDirection);
   }, [filteredPosts, listSortField, listSortDirection]);
 
   const listPageCount = useMemo(
@@ -2268,17 +2276,16 @@ function SocialPostsPageContent() {
 
   const [isDeletingPost, setIsDeletingPost] = useState(false);
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
-  const [selectedRowIndices, setSelectedRowIndices] = useState<Set<number>>(new Set());
+  const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(new Set());
   const [pendingDeleteRequest, setPendingDeleteRequest] = useState<PendingDeleteRequest | null>(
     null
   );
 
   const handleBulkDelete = () => {
-    if (selectedRowIndices.size === 0 || !session?.access_token) {
+    if (selectedRowIds.size === 0 || !session?.access_token) {
       return;
     }
-
-    const postsToDelete = Array.from(selectedRowIndices).map((idx) => pagedListPosts[idx]);
+    const postsToDelete = getSelectedRowsById(posts, selectedRowIds, (post) => post.id);
     const deletablePosts = postsToDelete.filter((p) => p.status !== "published");
     const publishedCount = postsToDelete.length - deletablePosts.length;
 
@@ -2342,6 +2349,11 @@ function SocialPostsPageContent() {
       const postId = pendingDeleteRequest.postId;
       setPosts((previous) => previous.filter((post) => post.id !== postId));
       setPostLinks((previous) => previous.filter((link) => link.social_post_id !== postId));
+      setSelectedRowIds((previous) => {
+        const nextSelection = new Set(previous);
+        nextSelection.delete(postId);
+        return nextSelection;
+      });
       if (activePost?.id === postId || pendingDeleteRequest.source === "panel") {
         setActivePostId(null);
       }
@@ -2383,7 +2395,13 @@ function SocialPostsPageContent() {
       setPostLinks((previous) =>
         previous.filter((link) => !deletedIdSet.has(link.social_post_id))
       );
-      setSelectedRowIndices(new Set());
+      setSelectedRowIds((previous) => {
+        const nextSelection = new Set(previous);
+        for (const postId of successfulPostIds) {
+          nextSelection.delete(postId);
+        }
+        return nextSelection;
+      });
     }
 
     let message = "";
@@ -2642,7 +2660,7 @@ function SocialPostsPageContent() {
    *
    * Scope:
    * - `"view"`: the currently visible (post-filter, post-sort) list.
-   * - `"selected"`: only the checked rows (uses `selectedRowIndices`).
+   * - `"selected"`: only the checked rows (resolved by stable post ID).
    *
    * Uses `openBrandedPdfExport` so the header/footer/brand palette stays
    * consistent with Dashboard, Blogs, and Tasks exports (AGENTS.md §PDF
@@ -2651,8 +2669,12 @@ function SocialPostsPageContent() {
   const handleExportSocialPostsPdf = useCallback(
     (scope: "view" | "selected") => {
       const selectedPosts =
-        selectedRowIndices.size > 0
-          ? sortedListPosts.filter((_, index) => selectedRowIndices.has(index))
+        selectedRowIds.size > 0
+          ? sortSocialPosts(
+              getSelectedRowsById(posts, selectedRowIds, (post) => post.id),
+              listSortField,
+              listSortDirection
+            )
           : [];
       const rows = scope === "selected" ? selectedPosts : sortedListPosts;
       if (rows.length === 0) {
@@ -2772,7 +2794,7 @@ function SocialPostsPageContent() {
       profile?.full_name,
       profile?.timezone,
       search,
-      selectedRowIndices,
+      selectedRowIds,
       showError,
       showSuccess,
       sortedListPosts,
@@ -2977,11 +2999,19 @@ function SocialPostsPageContent() {
                   exportAction={
                     <OperationalTableDropdown label="Export">
                       <OperationalTableMenuItem
-                        disabled={sortedListPosts.length === 0}
+                        disabled={
+                          selectedRowIds.size > 0
+                            ? getSelectedRowsById(
+                                posts,
+                                selectedRowIds,
+                                (post) => post.id
+                              ).length === 0
+                            : sortedListPosts.length === 0
+                        }
                         onClick={() => {
                           closeOpenDetailsMenus();
                           handleExportSocialPostsPdf(
-                            selectedRowIndices.size > 0 ? "selected" : "view"
+                            selectedRowIds.size > 0 ? "selected" : "view"
                           );
                         }}
                       >
@@ -2992,9 +3022,9 @@ function SocialPostsPageContent() {
                 />
               }
               selection={
-                selectedRowIndices.size > 0 ? (
+                selectedRowIds.size > 0 ? (
                   <OperationalTableSelectionBar
-                    count={selectedRowIndices.size}
+                    count={selectedRowIds.size}
                     actions={
                       <>
                         <Button
@@ -3010,7 +3040,7 @@ function SocialPostsPageContent() {
                           type="button"
                           variant="secondary"
                           size="sm"
-                          onClick={() => setSelectedRowIndices(new Set())}
+                          onClick={() => setSelectedRowIds(new Set())}
                           disabled={isDeletingPost}
                         >
                           Cancel
@@ -3035,8 +3065,9 @@ function SocialPostsPageContent() {
                 density={listRowDensity}
                 emptyMessage="No social posts found"
                 showSelection={true}
-                selectedIndices={selectedRowIndices}
-                onSelectionChange={setSelectedRowIndices}
+                getRowId={(post) => post.id}
+                selectedRowIds={selectedRowIds}
+                onRowIdsSelectionChange={setSelectedRowIds}
               />
             </OperationalTableFrame>
           ) : (

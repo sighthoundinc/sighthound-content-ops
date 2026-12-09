@@ -13,7 +13,9 @@ import { KbdShortcut } from "@/components/kbd-shortcut";
 import { createUiPermissionContract } from "@/lib/permissions/uiPermissions";
 import {
   clearQuickViewSnapshot,
+  isQuickViewExpired,
   readQuickViewSnapshot,
+  recordQuickViewEnd,
   type QuickViewSnapshot,
 } from "@/lib/quick-view";
 import {
@@ -560,6 +562,18 @@ export function AppShell({
     setQuickViewError(null);
   }, [user?.id]);
 
+  // An expired quick view ends: the saved admin tokens are dropped and this
+  // session is signed out locally (the person's other sessions stay valid).
+  useEffect(() => {
+    if (!quickViewSnapshot || !isQuickViewExpired(quickViewSnapshot)) return;
+    clearQuickViewSnapshot();
+    setQuickViewSnapshot(null);
+    if (user?.id && user.id !== quickViewSnapshot.adminUserId) {
+      void signOut({ scope: "local" }).then(() => router.replace("/login"));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, quickViewSnapshot, user?.id]);
+
   const returnToAdminFromQuickView = async () => {
     const snapshot = readQuickViewSnapshot();
     if (!snapshot) {
@@ -569,7 +583,7 @@ export function AppShell({
 
     setQuickViewError(null);
     const supabase = getSupabaseBrowserClient();
-    const { error: setSessionError } = await supabase.auth.setSession({
+    const { data: restored, error: setSessionError } = await supabase.auth.setSession({
       access_token: snapshot.adminAccessToken,
       refresh_token: snapshot.adminRefreshToken,
     });
@@ -577,6 +591,10 @@ export function AppShell({
       setQuickViewError(setSessionError.message);
       return;
     }
+    void recordQuickViewEnd(
+      restored.session?.access_token ?? snapshot.adminAccessToken,
+      snapshot.targetUserId
+    );
 
     clearQuickViewSnapshot();
     setQuickViewSnapshot(null);
@@ -915,7 +933,7 @@ export function AppShell({
                       setIsProfileMenuOpen(false);
                       clearQuickViewSnapshot();
                       setQuickViewSnapshot(null);
-                      await signOut();
+                      await signOut(isQuickViewActive ? { scope: "local" } : undefined);
                       router.replace("/login");
                     }}
                   >
@@ -950,6 +968,17 @@ export function AppShell({
                 Return to Admin
               </Button>
             ) : null}
+          </div>
+        </div>
+      ) : null}
+      {isViewOnly(profile) ? (
+        <div
+          role="status"
+          className="border-b border-[color:var(--sh-gray-200)] bg-white"
+        >
+          <div className="mx-auto max-w-7xl px-6 py-2 text-sm text-navy-500">
+            You have read-only access for now. Ask an admin to give you a role so you can
+            create and edit.
           </div>
         </div>
       ) : null}

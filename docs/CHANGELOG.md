@@ -19,6 +19,10 @@ Newest entries first.
 - Bug hunt fixes: global search (every word must match, any order; ranked; each kind keeps slots; converted ideas open their blog; `?focus=` on Ideas), Ask AI next-stage gate / who acts now / lateness, whole manual given to Ask AI, URL and prompt-injection guards.
 - User Manual: added Search, Ideas and Ask AI sections (page and `HOW_TO_USE_APP.md`); Ask AI no longer documented as available on idea pages.
 
+### Changed — `SPECIFICATION.md`, `OPERATIONS.md`, `HOW_TO_USE_APP.md`, `/resources`
+
+- Account journey: quick view is recorded (migration `20261209120000`), expires after 2 hours and no longer signs the viewed person out everywhere; admins can deactivate and reactivate accounts in Settings and see each person's roles and status; a new viewer sees a read-only note and admins are notified on their first sign-in; the roles API refuses an empty list; "Connected" needs a linked account; one login is recorded per person per tab.
+
 ## 2026-12-07
 
 ### Changed — `SPECIFICATION.md`, `OPERATIONS.md`

@@ -1,6 +1,9 @@
 export const QUICK_VIEW_STORAGE_KEY =
   "sighthound.quick_view_admin_session_v1";
 
+// A forgotten snapshot holds the admin's login tokens, so it is dropped after this.
+export const QUICK_VIEW_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+
 export type QuickViewSnapshot = {
   adminAccessToken: string;
   adminRefreshToken: string;
@@ -27,6 +30,15 @@ function isQuickViewSnapshot(value: unknown): value is QuickViewSnapshot {
   );
 }
 
+/**
+ * An expired snapshot is still returned, so the shell can see an admin is
+ * still signed in as someone and end that session, rather than leaving them
+ * acting as that person with no banner.
+ */
+export function isQuickViewExpired(snapshot: Pick<QuickViewSnapshot, "startedAt">, now = Date.now()) {
+  return now - Date.parse(snapshot.startedAt) > QUICK_VIEW_MAX_AGE_MS;
+}
+
 export function readQuickViewSnapshot() {
   if (typeof window === "undefined") {
     return null;
@@ -37,7 +49,10 @@ export function readQuickViewSnapshot() {
       return null;
     }
     const parsed = JSON.parse(raw) as unknown;
-    return isQuickViewSnapshot(parsed) ? parsed : null;
+    if (!isQuickViewSnapshot(parsed)) {
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -55,4 +70,20 @@ export function clearQuickViewSnapshot() {
     return;
   }
   window.localStorage.removeItem(QUICK_VIEW_STORAGE_KEY);
+}
+
+/** Tell the server the admin is back, for the audit record. Best effort. */
+export async function recordQuickViewEnd(accessToken: string, targetUserId: string) {
+  try {
+    await fetch("/api/admin/quick-view", {
+      method: "DELETE",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ targetUserId }),
+    });
+  } catch {
+    // The admin is already back; a missing end record must not block that.
+  }
 }

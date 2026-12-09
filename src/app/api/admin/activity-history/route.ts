@@ -12,6 +12,7 @@ import { withApiContract } from "@/lib/api-contract";
 type ActivityType =
   | "login"
   | "dashboard_visit"
+  | "quick_view"
   | "blog_writer_status_changed"
   | "blog_publisher_status_changed"
   | "blog_assignment_changed"
@@ -34,6 +35,7 @@ interface UnifiedActivity {
 const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
   login: getActivityTypeLabel("login"),
   dashboard_visit: getActivityTypeLabel("dashboard_visit"),
+  quick_view: getActivityTypeLabel("quick_view"),
   blog_writer_status_changed: getActivityTypeLabel("blog_writer_status_changed"),
   blog_publisher_status_changed: getActivityTypeLabel("blog_publisher_status_changed"),
   blog_assignment_changed: getActivityTypeLabel("blog_assignment_changed"),
@@ -44,12 +46,26 @@ const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
 const ACTIVITY_TYPE_CATEGORIES: Record<ActivityType, string> = {
   login: getActivityTypeCategory("login"),
   dashboard_visit: getActivityTypeCategory("dashboard_visit"),
+  quick_view: getActivityTypeCategory("quick_view"),
   blog_writer_status_changed: getActivityTypeCategory("blog_writer_status_changed"),
   blog_publisher_status_changed: getActivityTypeCategory("blog_publisher_status_changed"),
   blog_assignment_changed: getActivityTypeCategory("blog_assignment_changed"),
   social_post_status_changed: getActivityTypeCategory("social_post_status_changed"),
   social_post_assignment_changed: getActivityTypeCategory("social_post_assignment_changed"),
 };
+
+function describeAccessLog(log: {
+  event_type: string;
+  details?: { action?: string; target_email?: string; target_user_id?: string } | null;
+}) {
+  if (log.event_type === "quick_view") {
+    const target = log.details?.target_email ?? log.details?.target_user_id ?? "a team member";
+    return log.details?.action === "end"
+      ? `Returned to admin view (was viewing as ${target})`
+      : `Started viewing as ${target}`;
+  }
+  return ACTIVITY_TYPE_LABELS[log.event_type as ActivityType];
+}
 
 /**
  * GET /api/admin/activity-history
@@ -110,16 +126,16 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
     // Fetch access logs (no pagination at query level)
     if (
       selectedActivityTypes.some((t) =>
-        ["login", "dashboard_visit"].includes(t)
+        ["login", "dashboard_visit", "quick_view"].includes(t)
       )
     ) {
       const accessLogTypes = selectedActivityTypes.filter((t) =>
-        ["login", "dashboard_visit"].includes(t)
-      ) as ("login" | "dashboard_visit")[];
+        ["login", "dashboard_visit", "quick_view"].includes(t)
+      ) as ("login" | "dashboard_visit" | "quick_view")[];
 
       let accessLogsQuery = adminClient
         .from("access_logs")
-        .select("id, user_id, event_type, created_at");
+        .select("id, user_id, event_type, created_at, details");
 
       if (selectedUserIds.length > 0) {
         accessLogsQuery = accessLogsQuery.in("user_id", selectedUserIds);
@@ -145,7 +161,7 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
             user_email: null,
             content_id: null,
             content_title: null,
-            event_description: ACTIVITY_TYPE_LABELS[log.event_type as ActivityType],
+            event_description: describeAccessLog(log),
             created_at: log.created_at,
           });
         }

@@ -14,7 +14,10 @@ const updateProfileSchema = z.object({
   weekStart: z.number().int().min(0).max(6).optional(),
   staleDraftDays: z.number().int().min(1).max(120).optional(),
   isActive: z.boolean().optional(),
-  userRoles: z.array(z.enum(["admin", "writer", "publisher", "editor", "viewer"])).optional(),
+  userRoles: z
+    .array(z.enum(["admin", "writer", "publisher", "editor", "viewer"]))
+    .min(1, "A user must have at least one role.")
+    .optional(),
 });
 
 function toNullableTrimmed(value: string | null | undefined) {

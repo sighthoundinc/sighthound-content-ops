@@ -248,7 +248,7 @@ export default function ResourcesPage() {
               <li>Admins can step in on any stage when work is stuck.</li>
             </ul>
             <p>
-              When someone becomes a Viewer, their unfinished blogs and active social posts move to the admin who made the change, who can then reassign them. An account set to inactive can no longer sign in, and its open work moves the same way. Need a different role or a reassignment? Ask an admin.
+              When someone becomes a Viewer, their unfinished blogs and active social posts move to the admin who made the change, who can then reassign them. An account set to inactive can no longer sign in, and its open work moves the same way. Admins set this in Settings → User Directory → Edit → Account status, and can set it back to Active. A new person who signs in for the first time can only read until an admin gives them a role. Need a different role or a reassignment? Ask an admin.
             </p>
           </Section>
 

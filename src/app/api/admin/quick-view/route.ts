@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getUserRoles } from "@/lib/roles";
 import { authenticateRequest } from "@/lib/server-permissions";
 import { withApiContract } from "@/lib/api-contract";
+import { recordQuickViewEvent } from "@/lib/access-logging";
 
 const quickViewSchema = z.object({
   targetUserId: z.string().uuid(),
@@ -66,6 +67,19 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
       );
     }
 
+    // The record comes first: no record, no quick view.
+    const recorded = await recordQuickViewEvent(adminClient, auth.context.userId, {
+      action: "start",
+      target_user_id: targetProfile.id,
+      target_email: targetProfile.email,
+    });
+    if (!recorded) {
+      return NextResponse.json(
+        { error: "Could not record the quick view, so it was not started." },
+        { status: 500 }
+      );
+    }
+
     const { data: generatedLinkData, error: generateLinkError } =
       await adminClient.auth.admin.generateLink({
         type: "magiclink",
@@ -100,5 +114,33 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
       { error: "Unexpected server error" },
       { status: 500 }
     );
+  }
+});
+
+/** The admin is back in their own session; record the end of the quick view. */
+export const DELETE = withApiContract(async function DELETE(request: NextRequest) {
+  try {
+    const auth = await authenticateRequest(request);
+    if ("error" in auth) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+    if (!getUserRoles(auth.context.profile).includes("admin")) {
+      return NextResponse.json(
+        { error: "Only admins can end quick-view mode." },
+        { status: 403 }
+      );
+    }
+    const parsed = quickViewSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    }
+    await recordQuickViewEvent(auth.context.adminClient, auth.context.userId, {
+      action: "end",
+      target_user_id: parsed.data.targetUserId,
+    });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error(error);
+    return NextResponse.json({ error: "Unexpected server error" }, { status: 500 });
   }
 });

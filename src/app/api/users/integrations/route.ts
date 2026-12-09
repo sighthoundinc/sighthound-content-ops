@@ -78,6 +78,29 @@ export const PATCH = withApiContract(async function PATCH(request: NextRequest) 
 
     const body = (await request.json()) as Partial<UserIntegrations>;
 
+    // "Connected" may only be switched on for a provider this account has
+    // actually signed in with. Switching it off is always allowed.
+    const wanted: Array<[boolean | undefined, string, string]> = [
+      [body.google_connected, "google", "Google"],
+      [body.slack_connected, "slack_oidc", "Slack"],
+    ];
+    if (wanted.some(([value]) => value === true)) {
+      const { data: owner, error: ownerError } =
+        await auth.context.adminClient.auth.admin.getUserById(auth.context.userId);
+      if (ownerError || !owner.user) {
+        return NextResponse.json({ error: "Could not check your linked accounts." }, { status: 400 });
+      }
+      const linked = new Set((owner.user.identities ?? []).map((identity) => identity.provider));
+      for (const [value, provider, label] of wanted) {
+        if (value === true && !linked.has(provider)) {
+          return NextResponse.json(
+            { error: `${label} is not linked to your account yet. Use Connect to sign in with it first.` },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     // Build update object with only provided fields
     const updates: Record<string, unknown> = {
       updated_at: new Date().toISOString(),

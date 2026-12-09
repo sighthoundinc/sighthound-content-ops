@@ -64,7 +64,11 @@ Rules that apply to everyone:
 
 When someone becomes a Viewer, their unfinished blogs and active social posts move to the admin who made the change, who can then reassign them.
 
-When an account is set to inactive, it can no longer sign in, and its open work moves the same way.
+When an account is set to inactive, it can no longer sign in, and its open work moves the same way. Admins do this in Settings → User Directory → Edit → Account status (Active or Inactive); setting it back to Active lets the person sign in again. The directory shows each person's roles and status. You cannot deactivate your own account.
+
+A new person who signs in for the first time can only read until an admin gives them a role, and sees a note saying so. Admins get a bell notice the first time that happens.
+
+Quick view (Settings → Administration) lets an admin see the app as a team member. Everything done during it is saved as that person, so use it to look, not to edit. Starting and ending it is recorded in Activity History as "Viewed As Team Member". Signing out during quick view only ends that session; it does not sign the person out elsewhere. A forgotten quick view expires after 2 hours.
 
 Need a different role or a reassignment? Ask an admin.
 

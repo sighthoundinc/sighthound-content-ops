@@ -66,11 +66,13 @@ const EVENT_TITLE_OVERRIDES: Record<string, string> = {
   social_post_assignment_changed: "Assignment Updated",
   login: "Signed In",
   dashboard_visit: "Opened Dashboard",
+  quick_view: "Viewed As Team Member",
 };
 
 const ACTIVITY_TYPE_LABELS: Record<string, string> = {
   login: "Signed In",
   dashboard_visit: "Opened Dashboard",
+  quick_view: "Viewed As Team Member",
   blog_writer_status_changed: "Writing Stage Updated",
   blog_publisher_status_changed: "Publishing Stage Updated",
   blog_assignment_changed: "Blog Assignment Updated",
@@ -81,6 +83,7 @@ const ACTIVITY_TYPE_LABELS: Record<string, string> = {
 const ACTIVITY_TYPE_CATEGORIES: Record<string, string> = {
   login: "Access",
   dashboard_visit: "Access",
+  quick_view: "Access",
   blog_writer_status_changed: "Blog Activity",
   blog_publisher_status_changed: "Blog Activity",
   blog_assignment_changed: "Blog Activity",

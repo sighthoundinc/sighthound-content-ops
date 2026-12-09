@@ -26,6 +26,7 @@ import {
   readQuickViewSnapshot,
   saveQuickViewSnapshot,
   type QuickViewSnapshot,
+  recordQuickViewEnd,
 } from "@/lib/quick-view";
 import {
   getApiErrorMessage,
@@ -98,6 +99,20 @@ function splitName(fullName: string) {
   };
 }
 
+function toEditableDraft(nextUser: ProfileRecord) {
+  const nameParts = splitName(nextUser.full_name);
+  return {
+    firstName: nextUser.first_name ?? nameParts.firstName,
+    lastName: nextUser.last_name ?? nameParts.lastName,
+    displayName: nextUser.display_name ?? nextUser.full_name,
+    timezone: nextUser.timezone ?? "America/New_York",
+    weekStart: nextUser.week_start ?? 1,
+    staleDraftDays: nextUser.stale_draft_days ?? 10,
+    userRoles: getUserRoles(nextUser),
+    isActive: nextUser.is_active,
+  };
+}
+
 export default function SettingsPage() {
   return (
     <Suspense
@@ -150,7 +165,7 @@ function SettingsPageContent() {
   const [newRole, setNewRole] = useState<AppRole>("writer");
   const [userRoleFilter, setUserRoleFilter] = useState<AppRole | "all">("all");
   const [userActiveFilter, setUserActiveFilter] = useState<"all" | "active" | "inactive">(
-    "active"
+    "all"
   );
   const [userSortField] = useState<UserSortField>("created_at");
   const [userSortDirection] = useState<SortDirection>("desc");
@@ -279,25 +294,15 @@ function SettingsPageContent() {
     const nextUsers = (usersData ?? []) as ProfileRecord[];
     setUsers(nextUsers);
     setEditableUsers(
-      Object.fromEntries(
-        nextUsers.map((nextUser) => {
-          const nameParts = splitName(nextUser.full_name);
-          return [
-            nextUser.id,
-            {
-              firstName: nextUser.first_name ?? nameParts.firstName,
-              lastName: nextUser.last_name ?? nameParts.lastName,
-              displayName: nextUser.display_name ?? nextUser.full_name,
-              timezone: nextUser.timezone ?? "America/New_York",
-              weekStart: nextUser.week_start ?? 1,
-              staleDraftDays: nextUser.stale_draft_days ?? 10,
-              userRoles: getUserRoles(nextUser),
-              isActive: nextUser.is_active,
-            },
-          ];
-        })
-      )
+      Object.fromEntries(nextUsers.map((nextUser) => [nextUser.id, toEditableDraft(nextUser)]))
     );
+  };
+  // A cancelled edit must not linger: the next Save would send it, and an
+  // unsaved "Inactive" would deactivate the person.
+  const discardUserDraft = (targetUserId: string | null) => {
+    const saved = users.find((nextUser) => nextUser.id === targetUserId);
+    if (!saved) return;
+    setEditableUsers((current) => ({ ...current, [saved.id]: toEditableDraft(saved) }));
   };
 
   const startQuickViewAsUser = async (event: FormEvent<HTMLFormElement>) => {
@@ -388,7 +393,7 @@ function SettingsPageContent() {
     setIsRestoringAdminFromQuickView(true);
 
     const supabase = getSupabaseBrowserClient();
-    const { error: restoreError } = await supabase.auth.setSession({
+    const { data: restored, error: restoreError } = await supabase.auth.setSession({
       access_token: snapshot.adminAccessToken,
       refresh_token: snapshot.adminRefreshToken,
     });
@@ -398,6 +403,10 @@ function SettingsPageContent() {
       setIsRestoringAdminFromQuickView(false);
       return;
     }
+    void recordQuickViewEnd(
+      restored.session?.access_token ?? snapshot.adminAccessToken,
+      snapshot.targetUserId
+    );
 
     clearQuickViewSnapshot();
     setQuickViewSnapshot(null);
@@ -481,6 +490,11 @@ function SettingsPageContent() {
     await loadUsers();
     if (targetUserId === profile?.id) {
       await refreshProfile();
+    }
+    const warning = typeof payload.warning === "string" ? payload.warning : null;
+    if (warning) {
+      setError(warning);
+      return true;
     }
     setSuccess("Profile updated.");
     return true;
@@ -611,6 +625,7 @@ function SettingsPageContent() {
     await loadUsers();
   };
   const openEditUserModal = (targetUserId: string) => {
+    discardUserDraft(targetUserId);
     setEditTargetUserId(targetUserId);
     setIsEditUserModalOpen(true);
   };
@@ -618,6 +633,7 @@ function SettingsPageContent() {
     if (isSavingEditedUser) {
       return;
     }
+    discardUserDraft(editTargetUserId);
     setIsEditUserModalOpen(false);
     setEditTargetUserId(null);
   };
@@ -1751,6 +1767,8 @@ function SettingsPageContent() {
                           <tr>
                             <th className="px-3 py-2 font-medium whitespace-nowrap">Email</th>
                             <th className="px-3 py-2 font-medium whitespace-nowrap">Username</th>
+                            <th className="px-3 py-2 font-medium whitespace-nowrap">Roles</th>
+                            <th className="px-3 py-2 font-medium whitespace-nowrap">Status</th>
                             <th className="px-3 py-2 font-medium whitespace-nowrap">Actions</th>
                           </tr>
                         </thead>
@@ -1759,7 +1777,7 @@ function SettingsPageContent() {
                             <tr>
                               <td
                                 className="h-12 px-3 py-2 align-middle text-center text-navy-500"
-                                colSpan={3}
+                                colSpan={5}
                               >
                                 No users found with current filters.
                               </td>
@@ -1789,6 +1807,20 @@ function SettingsPageContent() {
                                     >
                                       {editable.displayName || "—"}
                                       {nextUser.is_active ? "" : " (inactive)"}
+                                    </span>
+                                  </td>
+                                  <td className="h-12 px-3 py-2 align-middle whitespace-nowrap text-navy-500">
+                                    {getUserRoles(nextUser).join(", ")}
+                                  </td>
+                                  <td className="h-12 px-3 py-2 align-middle whitespace-nowrap">
+                                    <span
+                                      className={
+                                        nextUser.is_active
+                                          ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700"
+                                          : "rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700"
+                                      }
+                                    >
+                                      {nextUser.is_active ? "Active" : "Inactive"}
                                     </span>
                                   </td>
                                   <td className="h-12 px-3 py-2 align-middle whitespace-nowrap">
@@ -1970,6 +2002,38 @@ function SettingsPageContent() {
                         )}
                       </div>
                     </div>
+                    {canManageUsers ? (
+                      <div className="mt-4 max-w-sm">
+                        <label className="block">
+                          <span className="mb-1 block text-sm font-medium text-navy-500">
+                            Account status
+                          </span>
+                          <select
+                            value={editTargetUserDraft.isActive ? "active" : "inactive"}
+                            disabled={editTargetUser.id === profile?.id}
+                            onChange={(event) => {
+                              updateEditableUser(editTargetUser.id, {
+                                isActive: event.target.value === "active",
+                              });
+                            }}
+                            className="focus-field w-full rounded-md border border-[color:var(--sh-gray-200)] px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                          </select>
+                        </label>
+                        {editTargetUser.id === profile?.id ? (
+                          <p className="mt-1 text-xs text-navy-500">
+                            You cannot deactivate your own account.
+                          </p>
+                        ) : !editTargetUserDraft.isActive && editTargetUser.is_active ? (
+                          <p className="mt-1 text-xs text-rose-700">
+                            Saving blocks this person from signing in and moves their open
+                            blogs and social posts to you. Set Active again to undo.
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
                     {canManageUsers ? (
                       <div className="mt-6 border-t border-[color:var(--sh-gray-200)] pt-4">
                         <p className="mb-3 text-sm font-medium text-ink">Reset Password (Test Only)</p>

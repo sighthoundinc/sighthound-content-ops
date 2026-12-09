@@ -407,7 +407,13 @@ Authentication is enforced at three layers. Each layer is independent and none i
    - The browser Supabase client detects the hash / code on page load, exchanges it, and fires `onAuthStateChange`. AuthProvider updates its React state.
    - `login-form.tsx` has a session-watching `useEffect` whose sole purpose is to catch this case: when `session` becomes non-null, it `router.replace(destination)` + `router.refresh()`. DO NOT remove this effect — it is the only thing that completes the OAuth return chain.
    - A new account always starts as `viewer` (read-only), whatever the sign-up data says (migration `20261207160000`); an admin assigns the working role in Settings. Deactivated accounts are blocked in the database by migration `20261207130000`.
+   - A new viewer's first sign-in notifies every active admin through the bell (`awaiting_action`, link `/settings`), sent from `logAccessEvent` in `src/lib/access-logging.ts` when that person has no earlier `login` row. It is not a trigger on `profiles`, because admin-created and imported accounts also insert profiles. The app shell shows a read-only note to any viewer.
+   - A `login` row is written once per person per browser tab (`shouldLogLogin`, `src/lib/login-log.ts`), never during quick view. Token renewals and tab focus do not count.
 3. **Already-signed-in user hits `/login`** directly — handled by the Server Component redirect at render time; no client code runs.
+### 16.4a) Quick view (admin "view as team member")
+- `POST /api/admin/quick-view` first writes an `access_logs` row (`event_type = 'quick_view'`, `details.action = 'start'`, target in `details`) and refuses to start if that write fails; migration `20261209120000` allows the event type. `DELETE /api/admin/quick-view` writes the `end` row when the admin returns (best effort). Both appear in Activity History as "Viewed As Team Member".
+- Limit: while active, every write is saved as the target person. The record shows only that the admin viewed as them, not which writes were theirs.
+- The saved admin tokens expire after 2 hours (`QUICK_VIEW_MAX_AGE_MS`). Sign-out during quick view uses `scope: "local"` so the target's other sessions stay valid.
 ### 16.5) Sign-out
 - `useAuth().signOut()` → `supabase.auth.signOut()` clears cookies. The next navigation goes through middleware and is redirected to `/login`.
 ### 16.6) API route auth contract

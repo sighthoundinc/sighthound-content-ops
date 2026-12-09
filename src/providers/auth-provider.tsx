@@ -17,6 +17,8 @@ import {
 } from "@/lib/permissions";
 import { getUserRoles } from "@/lib/roles";
 import { logLoginEvent } from "@/app/actions/log-login";
+import { forgetLoggedLogins, shouldLogLogin } from "@/lib/login-log";
+import { readQuickViewSnapshot } from "@/lib/quick-view";
 
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { AppPermissionKey, ProfileRecord } from "@/lib/types";
@@ -33,7 +35,8 @@ interface AuthContextValue {
   refreshProfile: () => Promise<void>;
   refreshPermissions: () => Promise<void>;
   refreshIntegrations: () => Promise<void>;
-  signOut: () => Promise<void>;
+  /** Quick view uses scope "local" so the viewed person is not signed out everywhere. */
+  signOut: (options?: { scope?: "global" | "local" }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -153,7 +156,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       // Log login event when session is first established
       // Use fire-and-forget to avoid blocking auth flow
-      void logLoginEvent(nextSession.access_token);
+      const quickView = readQuickViewSnapshot();
+      const quickViewActive = Boolean(
+        quickView && quickView.adminUserId !== nextSession.user.id
+      );
+      if (shouldLogLogin(nextSession.user.id, quickViewActive)) {
+        void logLoginEvent(nextSession.access_token);
+      }
       // Note: We do NOT auto-update OAuth connection status here.
       // Users control which providers are "connected" via Settings → Connected Services.
       // This respects manual disconnects — logging in with Google doesn't force
@@ -282,10 +291,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshProfile,
     refreshPermissions,
     refreshIntegrations,
-    signOut: async () => {
+    signOut: async (options) => {
       const supabase = getSupabaseBrowserClient();
       clearClientCache();
-      await supabase.auth.signOut();
+      forgetLoggedLogins();
+      await supabase.auth.signOut({ scope: options?.scope ?? "global" });
     },
   };
 

@@ -39,6 +39,7 @@ import {
 type ActivityType =
   | "login"
   | "dashboard_visit"
+  | "quick_view"
   | "blog_writer_status_changed"
   | "blog_publisher_status_changed"
   | "blog_assignment_changed"
@@ -75,12 +76,14 @@ export default function AccessLogsPage() {
   const [selectedActivityTypes, setSelectedActivityTypes] = useState<ActivityType[]>([
     "login",
     "dashboard_visit",
+    "quick_view",
   ]);
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>(profile?.id ? [profile.id] : []);
   // Pending filters (shown in dropdowns, waiting for Save)
   const [pendingActivityTypes, setPendingActivityTypes] = useState<ActivityType[]>([
     "login",
     "dashboard_visit",
+    "quick_view",
   ]);
   const [pendingUserIds, setPendingUserIds] = useState<string[]>(profile?.id ? [profile.id] : []);
   const [activeDropdown, setActiveDropdown] = useState<"activity" | "user" | null>(null);
@@ -90,6 +93,7 @@ export default function AccessLogsPage() {
   const [activityTypeLabels, setActivityTypeLabels] = useState<Record<ActivityType, string>>({
     login: "Signed In",
     dashboard_visit: "Opened Dashboard",
+    quick_view: "Viewed As Team Member",
     blog_writer_status_changed: "Writing Stage Updated",
     blog_publisher_status_changed: "Publishing Stage Updated",
     blog_assignment_changed: "Blog Assignment Updated",
@@ -99,6 +103,7 @@ export default function AccessLogsPage() {
   const [activityTypeCategories, setActivityTypeCategories] = useState<Record<ActivityType, string>>({
     login: "Access",
     dashboard_visit: "Access",
+    quick_view: "Access",
     blog_writer_status_changed: "Blog Activity",
     blog_publisher_status_changed: "Blog Activity",
     blog_assignment_changed: "Blog Activity",

@@ -1863,7 +1863,7 @@ function SettingsPageContent() {
                     role="dialog"
                     aria-modal="true"
                     aria-label="Edit user"
-                    className="relative z-10 w-full max-w-xl rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-5 shadow-brand-lg"
+                    className="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-5 shadow-brand-lg"
                   >
                     <DialogFocusScope
                       onClose={() => {

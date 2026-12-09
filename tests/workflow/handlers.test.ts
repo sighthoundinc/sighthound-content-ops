@@ -12,6 +12,7 @@ jest.mock("@/lib/server-permissions", () => ({
 jest.mock("@/lib/emit-event", () => ({ emitEvent: jest.fn().mockResolvedValue(undefined) }));
 jest.mock("@/lib/server-slack-emitter", () => ({
   emitWorkflowSlackEvent: jest.fn().mockResolvedValue(undefined),
+  refreshSlackCard: jest.fn().mockResolvedValue(undefined),
 }));
 
 const base = {

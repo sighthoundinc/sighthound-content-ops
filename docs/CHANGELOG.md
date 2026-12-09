@@ -4,6 +4,12 @@ Tracks changes to authoritative documentation under `docs/` and repo-root docs. 
 
 Newest entries first.
 
+## 2026-12-09
+
+### Changed — `OPERATIONS.md`
+
+- Notification bug fixes: no duplicate bell entries (double save guarded, status names shown), alerts for blogs created already assigned or part-way and for "Reassign User Work", assigned-alert replays blocked, Slack cards refresh after silent edits and show deletions, bulk edits notify only real changes, the master toggle keeps per-type choices.
+
 ## 2026-12-07
 
 ### Changed — `SPECIFICATION.md`, `OPERATIONS.md`

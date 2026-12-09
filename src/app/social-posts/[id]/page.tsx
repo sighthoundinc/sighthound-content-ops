@@ -1,5 +1,6 @@
 "use client";
 
+import { refreshSlackCardFromBrowser } from "@/lib/slack-card-client";
 import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -723,6 +724,7 @@ export default function SocialPostEditorPage() {
       }
       const normalized = normalizePostRow((data ?? {}) as Record<string, unknown>);
       setPost(normalized);
+      refreshSlackCardFromBrowser(session?.access_token, normalized.id);
       const refreshedForm = createFormFromPost(normalized);
       setForm(refreshedForm);
       setSavedFormSnapshot(createSocialEditorFormSnapshot(refreshedForm));
@@ -730,7 +732,7 @@ export default function SocialPostEditorPage() {
       setIsSaving(false);
       return true;
     },
-    [canEditBrief, post, showError, showSaving, updateStatus]
+    [canEditBrief, post, session?.access_token, showError, showSaving, updateStatus]
   );
 
   const canCurrentUserTransition = useCallback(

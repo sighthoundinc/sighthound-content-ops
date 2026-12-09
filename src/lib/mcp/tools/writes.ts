@@ -1,3 +1,4 @@
+import { refreshSlackCard } from "@/lib/server-slack-emitter";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import {
@@ -478,6 +479,12 @@ export function registerWriteTools(
         .select(SOCIAL_POST_RETURN_SELECT)
         .maybeSingle();
       throwOnWriteError(error);
+      await refreshSlackCard(context.adminClient, {
+        kind: "social",
+        id: social_post_id,
+        title: (data as { title?: string } | null)?.title ?? post.title,
+        site: (data as { product?: string } | null)?.product ?? "general_company",
+      });
       return { social_post: data };
     },
   });

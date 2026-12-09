@@ -247,3 +247,53 @@ export async function emitWorkflowSlackEvent(
     console.warn("[emitWorkflowSlackEvent] Slack notify failed (non-critical)", error);
   }
 }
+
+type CardTarget = { kind: "blog" | "social"; id: string; title: string; site: string };
+
+// Rewrites an item's first Slack message after edits that send no alert. It
+// only ever updates, so a switched-on event type can never turn it into a post.
+// Skipped while the item is muted, like every other message for it.
+export async function refreshSlackCard(adminClient: AdminClient, target: CardTarget, removed = false) {
+  try {
+    const { data } = await adminClient
+      .from("slack_items")
+      .select("thread_ts,muted")
+      .eq("content_id", target.id)
+      .maybeSingle();
+    if (!data?.thread_ts || (data.muted && !removed)) return;
+    const card = removed ? {} : await loadSlackCard(adminClient, target.kind, target.id);
+    if (!card) return;
+    const { error } = await adminClient.functions.invoke("slack-notify", {
+      headers: { "x-slack-notify-secret": process.env.SLACK_NOTIFY_SECRET ?? "" },
+      body: {
+        eventType: target.kind === "blog" ? "blog_created" : "social_post_created",
+        blogId: target.kind === "blog" ? target.id : undefined,
+        socialPostId: target.kind === "social" ? target.id : undefined,
+        title: target.title,
+        site: target.site,
+        threadTs: data.thread_ts,
+        card,
+        removed,
+        updateOnly: true,
+      },
+    });
+    if (error) console.warn("[refreshSlackCard] failed", error.message);
+  } catch (error) {
+    console.warn("[refreshSlackCard] failed (non-critical)", error);
+  }
+}
+
+// After a delete: mark the Slack card deleted, forget the thread, and drop bell
+// rows that would now link nowhere.
+export async function retireSlackItem(adminClient: AdminClient, target: CardTarget) {
+  await refreshSlackCard(adminClient, target, true);
+  try {
+    await adminClient.from("slack_items").delete().eq("content_id", target.id);
+    await adminClient
+      .from("user_notifications")
+      .delete()
+      .eq("href", target.kind === "blog" ? `/blogs/${target.id}` : `/social-posts/${target.id}`);
+  } catch (error) {
+    console.warn("[retireSlackItem] cleanup failed (non-critical)", error);
+  }
+}

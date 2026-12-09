@@ -40,7 +40,12 @@ beforeEach(() => {
   jest.clearAllMocks();
   transitionBodies.length = 0;
   jest.mocked(authenticateRequest).mockResolvedValue({
-    context: { userId: "actor", profile: { role: "admin" }, adminClient: {} },
+    context: {
+      userId: "actor",
+      profile: { role: "admin" },
+      // Enough of the client for "who held these blogs before".
+      adminClient: { from: () => ({ select: () => ({ in: async () => ({ data: [] }) }) }) },
+    },
   } as unknown as Awaited<ReturnType<typeof authenticateRequest>>);
 });
 

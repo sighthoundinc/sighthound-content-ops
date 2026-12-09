@@ -170,7 +170,23 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
         .select("title,product,worker_user_id,reviewer_user_id")
         .eq("id", targetResolution.contentId)
         .maybeSingle();
-      if (post && post[body.field_name as "worker_user_id" | "reviewer_user_id"] === body.new_value) {
+      // The same person announced again with nothing in between is a replay.
+      // shortcut: the first replay after a post is created still passes.
+      const { data: previous } = await auth.context.adminClient
+        .from("social_post_activity_history")
+        .select("new_value")
+        .eq("social_post_id", targetResolution.contentId)
+        .eq("event_type", "social_post_assigned")
+        .eq("field_name", body.field_name)
+        .neq("id", result.data.id)
+        .order("changed_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (
+        post &&
+        previous?.new_value !== body.new_value &&
+        post[body.field_name as "worker_user_id" | "reviewer_user_id"] === body.new_value
+      ) {
         await emitWorkflowSlackEvent(auth.context.adminClient, {
           eventType: "social_assigned",
           socialPostId: targetResolution.contentId,

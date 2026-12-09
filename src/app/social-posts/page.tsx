@@ -1,5 +1,6 @@
 "use client";
 
+import { refreshSlackCardFromBrowser } from "@/lib/slack-card-client";
 import Link from "next/link";
 import { hasClientCache, readClientCache, writeClientCache } from "@/lib/client-cache";
 import { DialogFocusScope } from "@/components/dialog-focus-scope";
@@ -1951,6 +1952,7 @@ function SocialPostsPageContent() {
         setPosts((previous) =>
           previous.map((entry) => (entry.id === updatedPost.id ? updatedPost : entry))
         );
+        refreshSlackCardFromBrowser(session?.access_token, updatedPost.id);
       }
     }
 

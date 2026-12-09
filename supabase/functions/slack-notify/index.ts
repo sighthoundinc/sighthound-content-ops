@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import {
   buildCard,
+  buildRemovedCard,
   buildMessage,
   isKnownEventType,
   normalizeAppUrl,
@@ -97,7 +98,11 @@ serve(async (request) => {
     if (botToken) {
       try {
         const postAt = Number(payload.postAt) || undefined;
-        const card = payload.card ? buildCard(payload, { fallbackAppUrl }) : null;
+        const card = payload.removed === true
+          ? buildRemovedCard(payload)
+          : payload.card
+            ? buildCard(payload, { fallbackAppUrl })
+            : null;
         // The app stores our `ts` untouched. It is "<channel id>|<message ts>"
         // because chat.update needs the id, and the env may hold a #name.
         const stored = typeof payload.threadTs === "string" ? payload.threadTs.split("|") : [];

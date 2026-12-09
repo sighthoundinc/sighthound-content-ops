@@ -48,6 +48,9 @@ const NotificationsContext = createContext<NotificationsContextValue | null>(
 );
 
 const NOTIFICATION_LIMIT = 200;
+const DUPLICATE_WINDOW_MS = 30_000;
+const notificationKey = (n: NotificationInput) =>
+  `${n.type}|${n.title}|${n.message}|${n.href ?? ""}`;
 const NOTIFICATION_STORAGE_KEY_PREFIX = "notifications:v2";
 
 function getStorageKey(userId: string) {
@@ -69,6 +72,7 @@ export function NotificationsProvider({
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [userIdCache, setUserIdCache] = useState<string | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
+  const lastLocalNotices = useRef(new Map<string, number>());
 
   useEffect(() => {
     const hydrate = async () => {
@@ -205,6 +209,17 @@ export function NotificationsProvider({
             );
           }
         }
+
+        // The same notice twice within seconds is a double click or a retry.
+        if (
+          !notification.sourceId &&
+          !notification.metadata?.sourceId &&
+          (lastLocalNotices.current.get(notificationKey(notification)) ?? 0) >
+            Date.now() - DUPLICATE_WINDOW_MS
+        ) {
+          return;
+        }
+        lastLocalNotices.current.set(notificationKey(notification), Date.now());
 
         // Create and emit notification
         upsertNotification(notification);

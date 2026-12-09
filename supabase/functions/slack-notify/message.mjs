@@ -374,6 +374,10 @@ function formatDay(value) {
       });
 }
 
+export function buildRemovedCard(payload) {
+  return `~${escapeHeaderTitle(normalizeTitle(payload.title))}~\nThis item was deleted.`;
+}
+
 // The thread's first message: what the item is, who is on it, when it is due.
 export function buildCard(payload, options = {}) {
   const card = payload.card;

@@ -4,6 +4,8 @@ import { z } from "zod";
 import { hasWorkflowOverridePermission } from "@/lib/permissions";
 import { authenticateRequest, hasPermission } from "@/lib/server-permissions";
 import { withApiContract } from "@/lib/api-contract";
+import { recordInAppNotifications } from "@/lib/in-app-notify";
+import { emitWorkflowSlackEvent } from "@/lib/server-slack-emitter";
 
 const reassignSchema = z.object({
   fromUserId: z.string().uuid(),
@@ -116,6 +118,7 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
     }
 
     const actorClient = createActorClient(token);
+    const moved: Array<{ id: string; title: string; site: string; event: "writer_assigned" | "publisher_assigned" }> = [];
     let transferredWriterAssignments = 0;
     let transferredPublisherAssignments = 0;
 
@@ -124,12 +127,13 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
         .from("blogs")
         .update({ writer_id: toUserId })
         .eq("writer_id", fromUserId)
-        .select("id");
+        .select("id,title,site");
       if (writerTransferError) {
         console.error("Failed to transfer writer assignments:", writerTransferError);
         return NextResponse.json({ error: "Failed to transfer writer assignments. Please try again." }, { status: 400 });
       }
       transferredWriterAssignments = writerTransferData?.length ?? 0;
+      for (const row of writerTransferData ?? []) moved.push({ ...row, event: "writer_assigned" });
     }
 
     if (includePublisherAssignments) {
@@ -137,12 +141,40 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
         .from("blogs")
         .update({ publisher_id: toUserId })
         .eq("publisher_id", fromUserId)
-        .select("id");
+        .select("id,title,site");
       if (publisherTransferError) {
         console.error("Failed to transfer publisher assignments:", publisherTransferError);
         return NextResponse.json({ error: "Failed to transfer publisher assignments. Please try again." }, { status: 400 });
       }
       transferredPublisherAssignments = publisherTransferData?.length ?? 0;
+      for (const row of publisherTransferData ?? []) moved.push({ ...row, event: "publisher_assigned" });
+    }
+
+    // The new owner hears about each blog; the channel gets one summary.
+    for (const row of moved) {
+      await recordInAppNotifications(adminClient, {
+        eventType: row.event,
+        blogId: row.id,
+        title: row.title,
+        actorUserId: auth.context.userId,
+        targetUserIds: [toUserId],
+      });
+    }
+    if (moved.length > 0) {
+      const { data: people } = await adminClient
+        .from("profiles")
+        .select("id,full_name")
+        .in("id", [fromUserId, toUserId]);
+      const name = (id: string) => people?.find((p) => p.id === id)?.full_name ?? "someone";
+      await emitWorkflowSlackEvent(adminClient, {
+        eventType: "blogs_bulk_updated",
+        blogId: moved[0].id,
+        title: `${moved.length} assignment${moved.length === 1 ? "" : "s"} moved`,
+        site: moved[0].site,
+        actorUserId: auth.context.userId,
+        itemTitles: moved.map((row) => row.title),
+        changeSummary: `from ${name(fromUserId)} to ${name(toUserId)}`,
+      });
     }
 
     return NextResponse.json({

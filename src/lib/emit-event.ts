@@ -6,6 +6,11 @@
 
 import type { NotificationInput } from "@/lib/notification-types";
 import {
+  PUBLISHER_STATUS_LABELS,
+  SOCIAL_POST_STATUS_LABELS,
+  WRITER_STATUS_LABELS,
+} from "@/lib/status";
+import {
   getApiErrorMessage,
   isApiFailure,
   parseApiResponseJson,
@@ -340,19 +345,31 @@ function getTargetUserDisplay(event: UnifiedEvent): string {
  * Build notification message from unified event.
  * Shows user names instead of roles for better clarity.
  */
+function readableStatus(event: UnifiedEvent): string {
+  const value = event.newValue;
+  if (!value) return "...";
+  const labels: Record<string, Record<string, string>> = {
+    blog_writer_status_changed: WRITER_STATUS_LABELS,
+    blog_publisher_status_changed: PUBLISHER_STATUS_LABELS,
+    social_post_status_changed: SOCIAL_POST_STATUS_LABELS,
+  };
+  return labels[event.type]?.[value] ?? value.replace(/_/g, " ");
+}
+
 function buildNotificationMessage(event: UnifiedEvent): string {
   const title = event.contentTitle || event.contentId;
   const targetUser = getTargetUserDisplay(event);
+  const status = readableStatus(event);
 
   const messageMap: Record<string, string> = {
-    blog_writer_status_changed: `${title} writer stage changed to ${event.newValue || "..."}`,
-    blog_publisher_status_changed: `${title} publisher stage changed to ${event.newValue || "..."}`,
+    blog_writer_status_changed: `${title} writer stage changed to ${status}`,
+    blog_publisher_status_changed: `${title} publisher stage changed to ${status}`,
     blog_writer_assigned: `${title} assigned to ${targetUser}`,
     blog_publisher_assigned: `${title} assigned to ${targetUser}`,
     blog_awaiting_writer_action: `${title} awaiting action from ${targetUser}`,
     blog_awaiting_publisher_action: `${title} awaiting action from ${targetUser}`,
     blog_publish_overdue: `${title} is overdue for publishing`,
-    social_post_status_changed: `${title} stage changed to ${event.newValue || "..."}`,
+    social_post_status_changed: `${title} stage changed to ${status}`,
     social_post_assigned: `${title} assigned to ${targetUser}`,
     social_post_reassigned: `${title} reassigned to ${targetUser}`,
     social_post_awaiting_action: `${title} awaiting action from ${targetUser}`,

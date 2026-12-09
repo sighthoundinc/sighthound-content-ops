@@ -118,6 +118,14 @@ export function getBlogPublishDate(
   );
 }
 
+// When a blog actually went live. The dashboard's "Published Last 7 Days" tile
+// and its click-through rows both use this, so the two always agree.
+export function getBlogActualPublishTimestamp(
+  blog: Pick<BlogRecord, "actual_published_at" | "published_at">
+) {
+  return blog.actual_published_at ?? blog.published_at ?? null;
+}
+
 export function getBlogScheduledDate(
   blog: Pick<BlogRecord, "scheduled_publish_date" | "target_publish_date">
 ) {

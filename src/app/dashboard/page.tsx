@@ -107,6 +107,7 @@ import {
 import {
   BLOG_SELECT_LEGACY_WITH_RELATIONS,
   BLOG_SELECT_WITH_DATES_WITH_RELATIONS,
+  getBlogActualPublishTimestamp,
   getBlogPublishDate,
   getBlogScheduledDate,
   isMissingBlogDateColumnsError,
@@ -2042,7 +2043,7 @@ export default function DashboardPage() {
         }
         let timestamp: string | null = null;
         if (row.blog) {
-          timestamp = row.blog.actual_published_at ?? row.blog.published_at ?? null;
+          timestamp = getBlogActualPublishTimestamp(row.blog);
         } else if (row.social_post) {
           timestamp =
             row.social_post.status === "published"
@@ -2087,10 +2088,8 @@ export default function DashboardPage() {
           return row.lifecycle_bucket === "ready_to_publish";
         }
         if (effectiveMetricFilter === "awaiting_live_link") {
-          if (row.content_type !== "social_post" || !row.social_post) {
-            return false;
-          }
-          return row.social_post.status === "awaiting_live_link" && !row.social_post.has_live_link;
+          // Same rule as the tile and the lens: every post in that status.
+          return row.lifecycle_bucket === "awaiting_live_link";
         }
         return isPublishedRecent;
       })();

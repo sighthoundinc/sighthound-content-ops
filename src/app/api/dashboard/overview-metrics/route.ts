@@ -4,7 +4,7 @@ import { withApiContract } from "@/lib/api-contract";
 import {
   BLOG_SELECT_LEGACY,
   BLOG_SELECT_WITH_DATES,
-  getBlogPublishDate,
+  getBlogActualPublishTimestamp,
   getBlogScheduledDate,
   isMissingBlogDateColumnsError,
   normalizeBlogRows,
@@ -194,7 +194,7 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
         breakdown.readyToPublish.blogs += 1;
       }
       if (isPublished) {
-        const publishedTimestamp = getBlogPublishDate(blog);
+        const publishedTimestamp = getBlogActualPublishTimestamp(blog);
         if (publishedTimestamp && isInLastSevenDays(publishedTimestamp)) {
           if (blog.kind === "refresh") {
             breakdown.publishedLastSevenDays.refreshed = (breakdown.publishedLastSevenDays.refreshed ?? 0) + 1;
@@ -239,8 +239,11 @@ export const GET = withApiContract(async function GET(request: NextRequest) {
       awaitingReview: breakdown.awaitingReview.blogs + breakdown.awaitingReview.social,
       readyToPublish: breakdown.readyToPublish.blogs + breakdown.readyToPublish.social,
       awaitingLiveLink: breakdown.awaitingLiveLink.blogs + breakdown.awaitingLiveLink.social,
+      // New blogs, refreshed blogs and social posts: every row the tile opens.
       publishedLastSevenDays:
-        breakdown.publishedLastSevenDays.blogs + breakdown.publishedLastSevenDays.social,
+        breakdown.publishedLastSevenDays.blogs +
+        (breakdown.publishedLastSevenDays.refreshed ?? 0) +
+        breakdown.publishedLastSevenDays.social,
       breakdown,
     };
 

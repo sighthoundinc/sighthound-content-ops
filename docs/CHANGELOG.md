@@ -4,6 +4,12 @@ Tracks changes to authoritative documentation under `docs/` and repo-root docs. 
 
 Newest entries first.
 
+## 2026-12-09 (login PR leftovers)
+
+### Changed — `SPECIFICATION.md`, `OPERATIONS.md`
+
+- Ported from the old login PR #14: middleware fails closed when Supabase env vars are missing and only a real session cookie passes the first gate; admin-set passwords need 12+ characters with mixed character types. Dropped as redundant or risky: client domain check, `/auth/callback` route, lockout. PR #18 docs were already on main.
+
 ## 2026-12-09
 
 ### Changed — `OPERATIONS.md`

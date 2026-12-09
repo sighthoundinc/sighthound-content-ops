@@ -3,10 +3,9 @@ import { z } from "zod";
 
 import { requirePermission } from "@/lib/server-permissions";
 import { withApiContract } from "@/lib/api-contract";
+import { passwordSchema } from "@/lib/password-policy";
 
-const resetPasswordSchema = z.object({
-  password: z.string().min(8, "Password must be at least 8 characters"),
-});
+const resetPasswordSchema = z.object({ password: passwordSchema });
 
 export const PATCH = withApiContract(async function PATCH(
   request: NextRequest,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withApiContract } from "@/lib/api-contract";
+import { passwordSchema } from "@/lib/password-policy";
 
 import { hasPermission, requirePermission } from "@/lib/server-permissions";
 import type { AppRole } from "@/lib/types";
@@ -13,7 +14,7 @@ const createUserSchema = z.object({
     .refine((value) => value.toLowerCase().endsWith("@sighthound.com"), {
       message: "Use a @sighthound.com email.",
     }),
-  password: z.string().min(8),
+  password: passwordSchema,
   fullName: z.string().min(2),
   role: z.enum(["admin", "writer", "publisher", "editor", "viewer"]),
   userRoles: z.array(z.enum(["admin", "writer", "publisher", "editor", "viewer"])).optional(),

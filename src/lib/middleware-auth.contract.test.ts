@@ -11,6 +11,11 @@ export const middlewareAuthContractSmokeChecks = {
   protectedPathRequiresAuth: shouldBypassAuth("/dashboard") === false,
   supabaseCookieDetected:
     hasSupabaseAuthCookieNames(["foo", "sb-project-auth-token"]) === true,
+  sessionCookieChunkDetected:
+    hasSupabaseAuthCookieNames(["sb-project-auth-token.0", "sb-project-auth-token.1"]) === true,
+  junkSbCookieIgnored: hasSupabaseAuthCookieNames(["sb-anything"]) === false,
+  codeVerifierCookieIsNotASession:
+    hasSupabaseAuthCookieNames(["sb-project-auth-token-code-verifier"]) === false,
   unrelatedCookieNotDetected:
     hasSupabaseAuthCookieNames(["session", "theme"]) === false,
   oauthCodeSurvivesLoginRedirect:

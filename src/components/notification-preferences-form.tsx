@@ -108,20 +108,11 @@ export function NotificationPreferencesForm({
     fetchData();
   }, [user?.id, showError]);
 
+  // The master switch only flips notifications_enabled, so turning it back on
+  // keeps each type's own choice.
   const handleToggleAll = (enabled: boolean) => {
     if (!preferences) return;
-    setPreferences({
-      ...preferences,
-      notifications_enabled: enabled,
-      task_assigned: enabled,
-      stage_changed: enabled,
-      awaiting_action: enabled,
-      mention: enabled,
-      submitted_for_review: enabled,
-      published: enabled,
-      assignment_changed: enabled,
-    });
-    setAllInAppChecked(enabled);
+    setPreferences({ ...preferences, notifications_enabled: enabled });
     setHasChanges(true);
   };
 

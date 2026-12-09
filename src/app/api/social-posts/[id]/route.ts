@@ -1,3 +1,4 @@
+import { retireSlackItem } from "@/lib/server-slack-emitter";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getUserRoles } from "@/lib/roles";
@@ -18,7 +19,7 @@ export const DELETE = withApiContract(async function DELETE(
   // Get the post to verify ownership, admin status, and deletion eligibility
   const { data: post, error: postError } = await auth.context.adminClient
     .from("social_posts")
-    .select("id, title, created_by, status")
+    .select("id, title, product, created_by, status")
     .eq("id", id)
     .maybeSingle();
 
@@ -67,6 +68,13 @@ export const DELETE = withApiContract(async function DELETE(
       { status: 500 }
     );
   }
+
+  await retireSlackItem(auth.context.adminClient, {
+    kind: "social",
+    id,
+    title: post.title,
+    site: post.product ?? "general_company",
+  });
 
   return NextResponse.json(
     {

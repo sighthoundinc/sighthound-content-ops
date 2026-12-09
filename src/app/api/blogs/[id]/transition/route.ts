@@ -11,7 +11,7 @@ import {
   canTransitionWriterStatus,
 } from "@/lib/permissions";
 import { authenticateRequest, hasPermission } from "@/lib/server-permissions";
-import { emitWorkflowSlackEvent } from "@/lib/server-slack-emitter";
+import { emitWorkflowSlackEvent, refreshSlackCard } from "@/lib/server-slack-emitter";
 import type { BlogRecord, PublisherStageStatus, WriterStageStatus } from "@/lib/types";
 
 const WRITER_STAGE_STATUSES = [
@@ -446,6 +446,15 @@ export const POST = withApiContract(async function POST(
       site: updatedBlog.site,
       actorUserId: auth.context.userId,
       targetUserId: emission.targetUserId ?? undefined,
+    });
+  }
+  // Edits that post nothing (title, date, owner) still change the card.
+  if (payload.notify !== false && slackEmissions.length === 0) {
+    await refreshSlackCard(auth.context.adminClient, {
+      kind: "blog",
+      id,
+      title: updatedBlog.title,
+      site: updatedBlog.site,
     });
   }
   return NextResponse.json({ blog: updatedBlog }, { status: 200 });

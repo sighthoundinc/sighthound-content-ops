@@ -191,14 +191,23 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
     targetUserId: writerId ?? undefined,
   });
   // "Created" is off by default; a writer other than the creator still needs to hear.
-  if (writerId && writerId !== auth.context.userId) {
+  // A blog can be created already assigned, or already part-way through.
+  const onCreate: Array<[Parameters<typeof emitWorkflowSlackEvent>[1]["eventType"], string | null]> = [
+    ["writer_assigned", writerId && writerId !== auth.context.userId ? writerId : null],
+    ["publisher_assigned", publisherId && publisherId !== auth.context.userId ? publisherId : null],
+    ["writer_submitted", writerStatus === "pending_review" ? "-" : null],
+    ["ready_to_publish", writerStatus === "completed" && publisherId ? publisherId : null],
+    ["publisher_review", publisherStatus === "pending_review" ? "-" : null],
+  ];
+  for (const [eventType, target] of onCreate) {
+    if (!target) continue;
     await emitWorkflowSlackEvent(auth.context.adminClient, {
-      eventType: "writer_assigned",
+      eventType,
       blogId: createdBlog.id,
       title: createdBlog.title,
       site: createdBlog.site,
       actorUserId: auth.context.userId,
-      targetUserId: writerId,
+      targetUserId: target === "-" ? undefined : target,
     });
   }
 
@@ -256,6 +265,12 @@ export const PATCH = withApiContract(async function PATCH(request: NextRequest) 
 
   const updated: Array<{ id: string; title: string; site: string }> = [];
   const failed: Array<{ id: string; error: string }> = [];
+  // Who held each blog before, so only real changes notify anyone.
+  const { data: before } = await auth.context.adminClient
+    .from("blogs")
+    .select("id,writer_id,publisher_id")
+    .in("id", blogIds);
+  const previousOwner = new Map((before ?? []).map((row) => [row.id, row]));
   for (const id of Array.from(new Set(blogIds))) {
     const response = await runAsMcpActor(auth.context, () =>
       transitionBlog(
@@ -297,6 +312,12 @@ export const PATCH = withApiContract(async function PATCH(request: NextRequest) 
     ] as const) {
       if (!personId) continue;
       for (const blog of updated) {
+        const previous = previousOwner.get(blog.id);
+        const unchanged =
+          eventType === "writer_assigned"
+            ? previous?.writer_id === personId
+            : previous?.publisher_id === personId;
+        if (unchanged) continue;
         await recordInAppNotifications(auth.context.adminClient, {
           eventType,
           blogId: blog.id,

@@ -2,6 +2,7 @@
 // the Slack emitter so both channels share one list of events; Slack on/off and
 // mute do not affect the bell.
 import type { NotificationInput } from "@/lib/notification-types";
+import { resolveActiveProfileContext } from "@/lib/server-permissions";
 import type { createAdminClient } from "@/lib/supabase/server";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
@@ -34,8 +35,8 @@ const OWNER_EVENTS = new Set([
   "social_comment_created",
 ]);
 
-// Blogs have no reviewer field, so admins approve.
-const ADMIN_EVENTS = new Set(["writer_submitted", "publisher_review"]);
+// Blogs have no reviewer field: whoever may request revisions reviews them.
+const REVIEWER_EVENTS = new Set(["writer_submitted", "publisher_review"]);
 
 export async function recordInAppNotifications(
   adminClient: AdminClient,
@@ -54,13 +55,14 @@ export async function recordInAppNotifications(
 
   try {
     let recipients: Array<string | null | undefined> = input.targetUserIds;
-    if (ADMIN_EVENTS.has(input.eventType)) {
-      const { data } = await adminClient
-        .from("profiles")
-        .select("id")
-        .eq("role", "admin")
-        .eq("is_active", true);
-      recipients = (data ?? []).map((row) => row.id);
+    if (REVIEWER_EVENTS.has(input.eventType)) {
+      const { data } = await adminClient.from("profiles").select("id").eq("is_active", true);
+      const reviewers: string[] = [];
+      for (const row of data ?? []) {
+        const context = await resolveActiveProfileContext(row.id, adminClient);
+        if (context?.permissions.has("request_revision")) reviewers.push(row.id);
+      }
+      recipients = reviewers;
     } else if (OWNER_EVENTS.has(input.eventType)) {
       const { data } = await adminClient
         .from(input.socialPostId ? "social_posts" : "blogs")

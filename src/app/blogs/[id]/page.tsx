@@ -783,7 +783,7 @@ export default function BlogDetailPage() {
   };
 
   const handleWriterSave = async () => {
-    if (!form || !blog || !canWriterEdit) {
+    if (!form || !blog || !canWriterEdit || isSaving) {
       return;
     }
     if (!canTransitionWriterStatus(blog.writer_status, form.writer_status, hasPermission, { userId: user?.id, ownerId: blog.writer_id })) {
@@ -823,8 +823,10 @@ export default function BlogDetailPage() {
         // Emit unified event (records activity history + validates notification)
         await emitEvent(unifiedEvent);
         
-        // Push in-app notification from unified event
-        pushNotification(getNotificationFromEvent(unifiedEvent));
+        // The specific "submitted" notice below replaces the generic one.
+        if (form.writer_status !== "pending_review") {
+          pushNotification(getNotificationFromEvent(unifiedEvent));
+        }
       });
 
       // Also emit specific "submitted for review" when transitioning to pending_review
@@ -857,7 +859,7 @@ export default function BlogDetailPage() {
   };
 
   const handlePublisherSave = async () => {
-    if (!form || !blog || !canPublisherEdit) {
+    if (!form || !blog || !canPublisherEdit || isSaving) {
       return;
     }
     if (
@@ -903,8 +905,13 @@ export default function BlogDetailPage() {
         // Emit unified event (records activity history + validates notification)
         await emitEvent(unifiedEvent);
         
-        // Push in-app notification from unified event
-        pushNotification(getNotificationFromEvent(unifiedEvent));
+        // The specific "submitted" / "published" notice below replaces the generic one.
+        if (
+          form.publisher_status !== "pending_review" &&
+          form.publisher_status !== "completed"
+        ) {
+          pushNotification(getNotificationFromEvent(unifiedEvent));
+        }
       });
 
       // Emit specific "submitted for review" when transitioning to pending_review

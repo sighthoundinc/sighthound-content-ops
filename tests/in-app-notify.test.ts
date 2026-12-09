@@ -1,4 +1,7 @@
 import { recordInAppNotifications } from "@/lib/in-app-notify";
+import { resolveActiveProfileContext } from "@/lib/server-permissions";
+
+jest.mock("@/lib/server-permissions", () => ({ resolveActiveProfileContext: jest.fn() }));
 
 function fakeClient(owners: Record<string, string | null>) {
   const insert = jest.fn().mockResolvedValue({ error: null });
@@ -46,5 +49,26 @@ describe("bell notifications", () => {
       targetUserIds: [undefined],
     });
     expect(recipients(insert)).toEqual(["w"]);
+  });
+
+  it("sends review requests to whoever may request revisions, not the submitter", async () => {
+    const can = new Set(["reviewer", "me"]);
+    jest.mocked(resolveActiveProfileContext).mockImplementation(
+      async (id: string) =>
+        ({ permissions: new Set(can.has(id) ? ["request_revision"] : []) }) as never
+    );
+    const { insert, client } = fakeClient({});
+    (client as unknown as { from: () => unknown }).from = () => ({
+      select: () => ({
+        eq: async () => ({ data: [{ id: "reviewer" }, { id: "writer" }, { id: "me" }] }),
+      }),
+      insert,
+    });
+    await recordInAppNotifications(client, {
+      ...base,
+      eventType: "writer_submitted",
+      targetUserIds: [],
+    });
+    expect(recipients(insert)).toEqual(["reviewer"]);
   });
 });

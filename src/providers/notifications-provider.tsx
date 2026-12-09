@@ -126,11 +126,36 @@ export function NotificationsProvider({
     if (!isHydrated || !userIdCache || typeof window === "undefined") {
       return;
     }
-    window.localStorage.setItem(
-      getStorageKey(userIdCache),
-      JSON.stringify(notifications)
-    );
+    const serialized = JSON.stringify(notifications);
+    // An unchanged value fires no storage event, which stops two tabs echoing.
+    if (window.localStorage.getItem(getStorageKey(userIdCache)) === serialized) {
+      return;
+    }
+    window.localStorage.setItem(getStorageKey(userIdCache), serialized);
   }, [isHydrated, notifications, userIdCache]);
+
+  // Another tab saved: take its state (it is the latest writer) and keep any
+  // item only this tab has seen, so two tabs never wipe each other's changes.
+  useEffect(() => {
+    if (!userIdCache) return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== getStorageKey(userIdCache) || !event.newValue) return;
+      try {
+        const remote = JSON.parse(event.newValue) as NotificationItem[];
+        if (!Array.isArray(remote)) return;
+        setNotifications((previous) => {
+          const remoteIds = new Set(remote.map((item) => item.id));
+          return [...remote, ...previous.filter((item) => !remoteIds.has(item.id))]
+            .sort((a, b) => b.createdAt - a.createdAt)
+            .slice(0, NOTIFICATION_LIMIT);
+        });
+      } catch {
+        // A malformed value is ignored; this tab keeps its own state.
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [userIdCache]);
 
   const upsertNotification = useCallback(
     (notification: NotificationInput) => {
@@ -246,29 +271,77 @@ export function NotificationsProvider({
     [upsertNotification, userIdCache]
   );
 
-  // Notifications other people's actions created for this user. Read/cleared
-  // state stays in this browser, keyed by row id.
+  // Notifications other people's actions created for this user. Their read and
+  // cleared state lives on the server row, so it follows the person to every
+  // tab and device; this browser only caches it.
   const seenServerIds = useRef(new Set<string>());
+  const serverIds = useRef(new Set<string>());
+  const notificationsRef = useRef<NotificationItem[]>([]);
+  notificationsRef.current = notifications;
+
+  const saveToServer = useCallback(
+    async (ids: string[], change: { read?: boolean; cleared?: boolean }) => {
+      const mine = ids.filter((id) => serverIds.current.has(id));
+      if (mine.length === 0) return;
+      const { data } = await getSupabaseBrowserClient().auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      await fetch("/api/users/notifications", {
+        method: "PATCH",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ ids: mine.slice(0, 200), ...change }),
+      }).catch(() => undefined);
+    },
+    []
+  );
+
   useEffect(() => {
     if (!isHydrated || !userIdCache) return;
     const sync = async () => {
-      const { data } = await getSupabaseBrowserClient()
+      // Before the migration the two state columns do not exist: fall back.
+      type Row = Record<string, string | null>;
+      const supabase = getSupabaseBrowserClient();
+      const withState = await supabase
         .from("user_notifications")
-        .select("id,type,title,message,href,created_at")
+        .select("id,type,title,message,href,created_at,read_at,cleared_at")
         .eq("user_id", userIdCache)
         .order("created_at", { ascending: false })
         .limit(20);
+      const data: Row[] | null = withState.error
+        ? (
+            await supabase
+              .from("user_notifications")
+              .select("id,type,title,message,href,created_at")
+              .eq("user_id", userIdCache)
+              .order("created_at", { ascending: false })
+              .limit(20)
+          ).data
+        : withState.data;
+      const flags = new Map<string, { read: boolean; cleared: boolean }>();
       for (const row of (data ?? []).reverse()) {
-        if (seenServerIds.current.has(row.id)) continue;
-        seenServerIds.current.add(row.id);
+        const id = row.id as string;
+        serverIds.current.add(id);
+        if ("read_at" in row) {
+          flags.set(id, { read: Boolean(row.read_at), cleared: Boolean(row.cleared_at) });
+        }
+        if (seenServerIds.current.has(id)) continue;
+        seenServerIds.current.add(id);
         await pushNotification({
-          sourceId: row.id,
-          type: row.type,
-          title: row.title,
-          message: row.message,
-          href: row.href,
-          timestamp: Date.parse(row.created_at),
+          sourceId: id,
+          type: row.type as NotificationType,
+          title: row.title as string,
+          message: row.message as string,
+          href: row.href ?? undefined,
+          timestamp: Date.parse(row.created_at as string),
         });
+      }
+      if (flags.size > 0) {
+        setNotifications((previous) =>
+          previous.map((item) => {
+            const state = item.sourceId ? flags.get(item.sourceId) : undefined;
+            return state ? { ...item, ...state } : item;
+          })
+        );
       }
     };
     void sync();
@@ -277,27 +350,39 @@ export function NotificationsProvider({
     return () => window.clearInterval(timer);
   }, [isHydrated, userIdCache, pushNotification]);
 
-  const markAsRead = useCallback((id: string) => {
-    setNotifications((previous) =>
-      previous.map((notification) =>
-        notification.id === id ? { ...notification, read: true } : notification
-      )
-    );
-  }, []);
+  const markAsRead = useCallback(
+    (id: string) => {
+      setNotifications((previous) =>
+        previous.map((notification) =>
+          notification.id === id ? { ...notification, read: true } : notification
+        )
+      );
+      void saveToServer([id], { read: true });
+    },
+    [saveToServer]
+  );
 
-  const restoreNotification = useCallback((id: string) => {
-    setNotifications((previous) =>
-      previous.map((notification) =>
-        notification.id === id ? { ...notification, cleared: false } : notification
-      )
-    );
-  }, []);
+  const restoreNotification = useCallback(
+    (id: string) => {
+      setNotifications((previous) =>
+        previous.map((notification) =>
+          notification.id === id ? { ...notification, cleared: false } : notification
+        )
+      );
+      void saveToServer([id], { cleared: false });
+    },
+    [saveToServer]
+  );
 
   const restoreAllCleared = useCallback(() => {
+    void saveToServer(
+      notificationsRef.current.filter((item) => item.cleared).map((item) => item.id),
+      { cleared: false }
+    );
     setNotifications((previous) =>
       previous.map((notification) => ({ ...notification, cleared: false }))
     );
-  }, []);
+  }, [saveToServer]);
 
   const visibleNotifications = useMemo(
     () => notifications.filter((notification) => !notification.cleared),
@@ -309,26 +394,38 @@ export function NotificationsProvider({
   );
 
   const markAllAsRead = useCallback(() => {
+    void saveToServer(
+      notificationsRef.current.filter((item) => !item.cleared && !item.read).map((item) => item.id),
+      { read: true }
+    );
     setNotifications((previous) =>
       previous.map((notification) =>
         notification.cleared ? notification : { ...notification, read: true }
       )
     );
-  }, []);
+  },[saveToServer]);
 
-  const clearNotification = useCallback((id: string) => {
-    setNotifications((previous) =>
-      previous.map((notification) =>
-        notification.id === id ? { ...notification, cleared: true } : notification
-      )
-    );
-  }, []);
+  const clearNotification = useCallback(
+    (id: string) => {
+      setNotifications((previous) =>
+        previous.map((notification) =>
+          notification.id === id ? { ...notification, cleared: true } : notification
+        )
+      );
+      void saveToServer([id], { cleared: true });
+    },
+    [saveToServer]
+  );
 
   const clearAll = useCallback(() => {
+    void saveToServer(
+      notificationsRef.current.filter((item) => !item.cleared).map((item) => item.id),
+      { cleared: true }
+    );
     setNotifications((previous) =>
       previous.map((notification) => ({ ...notification, cleared: true }))
     );
-  }, []);
+  },[saveToServer]);
 
   const unreadCount = useMemo(
     () =>

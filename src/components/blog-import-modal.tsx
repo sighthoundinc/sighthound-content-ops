@@ -118,7 +118,11 @@ function normalizeHeader(value: string) {
   return value.trim().toLowerCase().replace(/[_\s]+/g, " ");
 }
 
-function toIsoDateString(value: unknown) {
+function isAmbiguousDayMonth(first: string, second: string) {
+  return Number(first) <= 12 && Number(second) <= 12 && Number(first) !== Number(second);
+}
+
+export function toIsoDateString(value: unknown) {
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) {
       return "";
@@ -150,6 +154,10 @@ function toIsoDateString(value: unknown) {
   const dmyMatch = text.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
   if (dmyMatch) {
     const [, day, month, year] = dmyMatch;
+    // 03-04-2026 could be 3 April or 4 March: refuse to guess, ask for YYYY-MM-DD.
+    if (isAmbiguousDayMonth(day, month)) {
+      return text;
+    }
     return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
   }
   // Parse dates as-is without timezone conversion
@@ -167,6 +175,9 @@ function toIsoDateString(value: unknown) {
   const usMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (usMatch) {
     const [, monthStr, dayStr, year] = usMatch;
+    if (isAmbiguousDayMonth(monthStr, dayStr)) {
+      return text;
+    }
     const month = String(monthStr).padStart(2, "0");
     const day = String(dayStr).padStart(2, "0");
     return `${year}-${month}-${day}`;
@@ -230,14 +241,14 @@ function validateRows(rows: ImportRow[], selectedColumns: Set<string>) {
     } else if (!isValidDate(row.displayPublishDate.trim())) {
       errors.push({
         rowNumber: row.rowNumber,
-        message: "Invalid date format for Display Publish Date",
+        message: "Invalid date format for Display Publish Date (use YYYY-MM-DD)",
       });
     }
     if (selectedColumns.has("actualPublishDate")) {
       if (row.actualPublishDate.trim() && !isValidDate(row.actualPublishDate.trim())) {
         errors.push({
           rowNumber: row.rowNumber,
-          message: "Invalid date format for Actual Publish Date",
+          message: "Invalid date format for Actual Publish Date (use YYYY-MM-DD)",
         });
       }
     }

@@ -497,8 +497,7 @@ function SocialPostCard({
         {...listeners}
       >
         <div className="flex items-start justify-between gap-2">
-          <p className="line-clamp-2 text-sm font-semibold text-ink">{post.title}</p>
-          <SocialPostStatusBadge status={post.status} />
+          <p className="line-clamp-2 pr-8 text-sm font-semibold text-ink">{post.title}</p>
         </div>
         <p className="mt-1 text-xs text-navy-500">
           {SOCIAL_POST_PRODUCT_LABELS[post.product]} • {SOCIAL_POST_TYPE_LABELS[post.type]}
@@ -3870,7 +3869,7 @@ function SocialPostsPageContent() {
               role="dialog"
               aria-modal="true"
               aria-label="New social post"
-              className="relative z-10 w-full max-w-lg rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-5 shadow-brand-lg"
+              className="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-5 shadow-brand-lg"
             >
               <DialogFocusScope
                 onClose={() => {

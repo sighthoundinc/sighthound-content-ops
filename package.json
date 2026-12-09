@@ -17,6 +17,7 @@
     "check:full": "run-s lint:full typecheck build",
     "check:design-system": "node scripts/check-design-system-adherence.mjs",
     "test": "jest",
+    "test:dates": "TZ=Asia/Karachi jest tests/import-date-timezone.test.ts && TZ=UTC jest tests/import-date-timezone.test.ts && TZ=America/Los_Angeles jest tests/import-date-timezone.test.ts",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:workflow": "jest --config jest.workflow.config.js --runInBand",

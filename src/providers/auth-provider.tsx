@@ -38,6 +38,26 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+// New profiles start on the database default (America/Chicago). Once per browser, if the
+// profile still has that default and this browser is elsewhere, adopt the browser's zone.
+async function adoptBrowserTimezoneOnce(profile: ProfileRecord | null, accessToken: string) {
+  if (!profile || profile.timezone !== "America/Chicago") return;
+  try {
+    const key = `relay-tz-adopted:${profile.id}`;
+    if (window.localStorage.getItem(key)) return;
+    window.localStorage.setItem(key, "1");
+    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!detected || detected === profile.timezone) return;
+    await fetch("/api/users/profile", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ targetUserId: profile.id, timezone: detected }),
+    });
+  } catch {
+    // Best effort: the user can still pick a zone in Settings.
+  }
+}
+
 async function fetchProfile(userId: string) {
   const supabase = getSupabaseBrowserClient();
   const { data, error } = await supabase
@@ -126,6 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fetchIntegrations(nextSession.user.id),
       ]);
       setProfile(nextProfile);
+      void adoptBrowserTimezoneOnce(nextProfile, nextSession.access_token);
       setPermissions(await resolvePermissionsForProfile(nextProfile));
       setGoogleConnected(nextIntegrations.googleConnected);
       setSlackConnected(nextIntegrations.slackConnected);

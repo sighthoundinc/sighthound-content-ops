@@ -1,12 +1,14 @@
 "use client";
 
+import { neutralizeCsvFormula } from "@/lib/csv-safe";
+import { getDateKeyInTimezone } from "@/lib/calendar";
 import { hasClientCache, readClientCache, writeClientCache } from "@/lib/client-cache";
 import { formatDateInTimezone } from "@/lib/format-date";
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { format, parseISO } from "date-fns";
+import { parseISO } from "date-fns";
 
 import { AppShell } from "@/components/app-shell";
 import { Button, buttonClass } from "@/components/button";
@@ -432,7 +434,10 @@ function MyTasksPageContent() {
   const [isLoading, setIsLoading] = useState(() => !hasClientCache(TASKS_CACHE_KEY));
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [todayDateKey] = useState(() => format(new Date(), "yyyy-MM-dd"));
+  const todayDateKey = useMemo(
+    () => getDateKeyInTimezone(new Date(), profile?.timezone ?? undefined),
+    [profile?.timezone]
+  );
   const [currentPage, setCurrentPage] = useState(1);
   const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
   const [savingTaskId, setSavingTaskId] = useState<string | null>(null);
@@ -1311,7 +1316,8 @@ function MyTasksPageContent() {
     }
   };
 
-  const escapeCsvValue = (value: string) => `"${value.replaceAll("\"", "\"\"")}"`;
+  const escapeCsvValue = (value: string) =>
+    `"${neutralizeCsvFormula(value).replaceAll("\"", "\"\"")}"`;
 
   const exportTaskCsv = useCallback(() => {
     if (!canExportCsv) {

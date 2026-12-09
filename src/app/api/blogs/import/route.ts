@@ -164,13 +164,13 @@ function validateRow(row: z.infer<typeof importRowSchema>, selectedColumns?: Set
   if (!displayPublishDate) {
     failures.push("Missing Display Publish Date");
   } else if (!isValidDate(displayPublishDate)) {
-    failures.push("Invalid date format for Display Publish Date");
+    failures.push("Invalid date format for Display Publish Date (use YYYY-MM-DD)");
   }
 
   const actualPublishDate = row.actualPublishDate.trim();
   if (selectedColumns?.has("actualPublishDate")) {
     if (actualPublishDate && !isValidDate(actualPublishDate)) {
-      failures.push("Invalid date format for Actual Publish Date");
+      failures.push("Invalid date format for Actual Publish Date (use YYYY-MM-DD)");
     }
   }
 
@@ -526,7 +526,8 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
           parsed.data.nameResolutions
         );
         const actualPublishedAtTs = row.actualPublishDate
-          ? `${row.actualPublishDate}T00:00:00.000Z`
+          // Noon UTC keeps the same calendar day for viewers from Pakistan to the US west coast.
+          ? `${row.actualPublishDate}T12:00:00.000Z`
           : null;
         // For date columns, send only the YYYY-MM-DD portion, not the ISO timestamp
         const displayPublishDateOnly = row.displayPublishDate;
@@ -543,7 +544,8 @@ export const POST = withApiContract(async function POST(request: NextRequest) {
           if (selectedColumnsSet?.has("draftDocLink") || row.draftDocLink !== null) {
             updateData.google_doc_url = row.draftDocLink;
           }
-          if (selectedColumnsSet?.has("actualPublishDate") || row.actualPublishDate !== null) {
+          // A blank cell must not erase the time already stored on the blog.
+          if (actualPublishedAtTs) {
             updateData.actual_published_at = actualPublishedAtTs;
             updateData.published_at = actualPublishedAtTs;
           }

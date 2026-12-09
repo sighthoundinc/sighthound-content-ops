@@ -1,5 +1,6 @@
 "use client";
 
+import { neutralizeCsvFormula } from "@/lib/csv-safe";
 import { hasClientCache, readClientCache, writeClientCache } from "@/lib/client-cache";
 import { formatDateInTimezone } from "@/lib/format-date";
 import Link from "next/link";
@@ -225,7 +226,8 @@ const SORTABLE_LIBRARY_COLUMNS: Partial<Record<LibraryColumnKey, LibrarySortFiel
 };
 
 
-const escapeCsvValue = (value: string) => `"${value.replaceAll("\"", "\"\"")}"`;
+const escapeCsvValue = (value: string) =>
+  `"${neutralizeCsvFormula(value).replaceAll("\"", "\"\"")}"`;
 
 function getPublishedDateKey(blog: BlogRecord) {
   return blog.display_published_date ?? getBlogPublishDate(blog);

@@ -1,3 +1,5 @@
+import { neutralizeCsvFormula } from "@/lib/csv-safe";
+
 /**
  * Calendar export utilities for ICS (RFC 5545) and CSV (RFC 4180) formats.
  * Enables users to export calendar events to external calendar applications.
@@ -85,7 +87,8 @@ export function generateCSV(items: CalendarExportItem[]): string {
   ]);
 
   const allRows = [headers, ...rows];
-  return allRows.map((row) => row.join(",")).join("\r\n");
+  // The BOM makes Excel read the file as UTF-8 instead of garbling curly quotes and dashes.
+  return `\uFEFF${allRows.map((row) => row.join(",")).join("\r\n")}`;
 }
 
 /**
@@ -145,9 +148,10 @@ function escapeICS(value: string): string {
 /**
  * Escape special characters for CSV (RFC 4180)
  */
-function escapeCSV(value: string): string {
-  if (value.includes(",") || value.includes('"') || value.includes("\n")) {
-    return `"${value.replace(/"/g, '""')}"`;
+export function escapeCSV(value: string): string {
+  const safe = neutralizeCsvFormula(value);
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return value;
+  return safe;
 }

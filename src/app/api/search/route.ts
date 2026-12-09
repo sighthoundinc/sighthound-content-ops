@@ -16,6 +16,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { authenticateRequest, hasPermission } from "@/lib/server-permissions";
+import {
+  buildSearchPatterns,
+  pickResults,
+  scoreTitle,
+  type SearchCandidate,
+} from "@/lib/global-search";
 import type { createAdminClient } from "@/lib/supabase/server";
 
 type SearchResult = {
@@ -25,9 +31,12 @@ type SearchResult = {
   site: string | null;
   href: string;
   statusLabel?: string | null;
+  /** Ideas only: the idea has become a blog (href opens that blog). */
+  converted?: boolean;
 };
 
-const LIMIT_PER_GROUP = 10;
+// Fetch more than we show: results are re-ranked and mixed across kinds.
+const FETCH_PER_GROUP = 60;
 const EMPTY_RESPONSE: { query: string; results: SearchResult[] } = {
   query: "",
   results: [],
@@ -47,15 +56,15 @@ export async function GET(request: NextRequest) {
   }
   const { adminClient } = auth.context;
 
-  const like = query ? `%${query.replace(/[%_]/g, "")}%` : null;
-  const tasks: Array<Promise<Array<Record<string, unknown>>>> = [];
+  const patterns = buildSearchPatterns(query);
+  const tasks: Array<Promise<Array<Record<string, unknown>> | null>> = [];
   const kinds: Array<SearchResult["kind"]> = [];
 
   if (hasPermission(auth.context, "view_dashboard")) {
     kinds.push("blog");
     tasks.push(
       searchTable(adminClient, "blogs", {
-        like,
+        patterns,
         columns: "id,title,site,overall_status,updated_at",
         orderColumn: "updated_at",
       })
@@ -65,7 +74,7 @@ export async function GET(request: NextRequest) {
     kinds.push("social");
     tasks.push(
       searchTable(adminClient, "social_posts", {
-        like,
+        patterns,
         columns: "id,title,status,updated_at",
         orderColumn: "updated_at",
       })
@@ -75,31 +84,51 @@ export async function GET(request: NextRequest) {
     kinds.push("idea");
     tasks.push(
       searchTable(adminClient, "blog_ideas", {
-        like,
-        columns: "id,title,site,created_at",
+        patterns,
+        columns: "id,title,site,created_at,is_converted,converted_blog_id",
         orderColumn: "created_at",
       })
     );
   }
 
   const grouped = await Promise.all(tasks);
-  const results: SearchResult[] = [];
+  // A failed read must not look like "no matches".
+  if (grouped.length > 0 && grouped.every((rows) => rows === null)) {
+    return NextResponse.json(
+      { ...EMPTY_RESPONSE, query, success: false, error: "Search failed" },
+      { status: 500, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const candidates: Array<SearchCandidate<SearchResult>> = [];
   grouped.forEach((rows, index) => {
     const kind = kinds[index];
-    if (!kind) {
+    if (!kind || !rows) {
       return;
     }
-    if (kind === "blog") {
-      results.push(...mapBlogResults(rows));
-    } else if (kind === "social") {
-      results.push(...mapSocialResults(rows));
-    } else if (kind === "idea") {
-      results.push(...mapIdeaResults(rows));
+    const mapped =
+      kind === "blog"
+        ? mapBlogResults(rows)
+        : kind === "social"
+          ? mapSocialResults(rows)
+          : mapIdeaResults(rows);
+    // The mappers skip rows without an id, so match rows back up by id.
+    const rowById = new Map(rows.map((row) => [String(row.id ?? ""), row]));
+    for (const value of mapped) {
+      const row = rowById.get(value.id);
+      const stamp = Date.parse(String(row?.updated_at ?? row?.created_at ?? ""));
+      candidates.push({
+        kind,
+        // With no query everything ties, so recency decides.
+        score: query ? scoreTitle(value.title, query) : 0,
+        ts: Number.isNaN(stamp) ? 0 : stamp,
+        value,
+      });
     }
   });
 
   return NextResponse.json(
-    { query, results },
+    { query, results: pickResults(candidates) },
     {
       status: 200,
       headers: { "Cache-Control": "no-store" },
@@ -109,25 +138,31 @@ export async function GET(request: NextRequest) {
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
+/** Returns null when the read failed, so the caller can tell that from "no matches". */
 async function searchTable(
   supabase: AdminClient,
   table: string,
-  options: { like: string | null; columns: string; orderColumn: string }
-): Promise<Array<Record<string, unknown>>> {
+  options: { patterns: string[]; columns: string; orderColumn: string }
+): Promise<Array<Record<string, unknown>> | null> {
   try {
-    const builder = supabase.from(table).select(options.columns);
-    const filtered = options.like
-      ? builder.ilike("title", options.like)
-      : builder;
-    const { data } = await filtered
+    // One chained ilike per word, so every word must appear in the title.
+    let builder = supabase.from(table).select(options.columns);
+    for (const pattern of options.patterns) {
+      builder = builder.ilike("title", pattern);
+    }
+    const { data, error } = await builder
       .order(options.orderColumn, { ascending: false })
-      .limit(LIMIT_PER_GROUP);
+      .limit(FETCH_PER_GROUP);
+    if (error) {
+      console.warn(`global search ${table} failed`, error);
+      return null;
+    }
     return Array.isArray(data)
       ? (data as unknown as Array<Record<string, unknown>>)
       : [];
   } catch (error) {
     console.warn(`global search ${table} failed`, error);
-    return [];
+    return null;
   }
 }
 
@@ -183,12 +218,18 @@ function mapIdeaResults(
     if (!id) {
       continue;
     }
+    const convertedBlogId =
+      row.is_converted === true && typeof row.converted_blog_id === "string"
+        ? row.converted_blog_id
+        : null;
     results.push({
       id,
       title: String(row.title ?? "Untitled"),
       kind: "idea",
       site: typeof row.site === "string" ? row.site : null,
-      href: `/ideas?focus=${id}`,
+      // A converted idea no longer shows on the Ideas page: open its blog.
+      converted: convertedBlogId !== null,
+      href: convertedBlogId ? `/blogs/${convertedBlogId}` : `/ideas?focus=${id}`,
     });
   }
   return results;

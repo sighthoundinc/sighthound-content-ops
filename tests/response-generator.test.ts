@@ -18,7 +18,7 @@ describe("Response Generator", () => {
       currentStatus: "draft",
       userIsOwner: true,
       userIsReviewer: false,
-      fields: { title: true, writer_id: true },
+      fields: { title: true, writer_id: true, draft_doc_link: true },
       nextAllowedStages: ["writer_review"],
       workflowDefinition: {
         entityType: "blog",
@@ -49,6 +49,17 @@ describe("Response Generator", () => {
       expect(result.currentState.status).toBe("draft");
       expect(result.blockers).toEqual([]);
       expect(result.canProceed).toBe(true);
+    });
+
+    it("should set canProceed to false while the next stage's required fields are empty", () => {
+      const input = createInput({
+        context: createContext({ fields: { title: true, writer_id: true } }),
+      });
+      const result = generateResponse(input);
+
+      expect(result.blockers).toEqual([]);
+      expect(result.canProceed).toBe(false);
+      expect(result.nextSteps[0]).toContain("Google Doc link");
     });
 
     it("should set canProceed to false with critical blockers", () => {

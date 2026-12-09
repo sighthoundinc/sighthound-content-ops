@@ -135,12 +135,14 @@ export function useCommandPalette(): UseCommandPaletteReturn {
             title: string;
             kind: "blog" | "social" | "idea";
             href: string;
-            statusLabel?: string | null;
+            site?: string | null;
+            converted?: boolean;
           }>;
         };
         const rows = Array.isArray(payload.results) ? payload.results : [];
         setLiveResults(
-          rows.slice(0, 10).map((row) => ({
+          // The API already ranks and mixes kinds; don't cut it again.
+          rows.slice(0, 15).map((row) => ({
             id: `search-${row.kind}-${row.id}`,
             label: row.title || "Untitled",
             category: "results",
@@ -150,12 +152,18 @@ export function useCommandPalette(): UseCommandPaletteReturn {
                 : row.kind === "social"
                   ? "social"
                   : "idea",
-            description:
+            description: [
               row.kind === "blog"
                 ? "Blog"
                 : row.kind === "social"
                   ? "Social Post"
-                  : "Idea",
+                  : row.converted
+                    ? "Idea (now a blog)"
+                    : "Idea",
+              row.site,
+            ]
+              .filter(Boolean)
+              .join(" · "),
             actionType: "navigate",
             targetUrl: row.href,
           } satisfies Command))

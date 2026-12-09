@@ -55,7 +55,11 @@ export function generateResponse(input: ResponseGeneratorInput): DeterministicRe
 
   // Determine if user can proceed to next stage
   const criticalBlockers = blockers.filter((b) => b.severity === "critical");
-  const canProceed = criticalBlockers.length === 0 && context.nextAllowedStages.length > 0;
+  // Can't move on while the next stage's required fields are still empty.
+  const canProceed =
+    criticalBlockers.length === 0 &&
+    context.nextAllowedStages.length > 0 &&
+    getMissingFieldsForNextStage(context).length === 0;
 
   // Confidence is high for deterministic logic (99%, leaving 1% for edge cases)
   const confidence = 99;
@@ -132,6 +136,15 @@ function generateNextSteps(context: ExtractedContext, blockers: Blocker[]): stri
   }
 
   return steps;
+}
+
+/**
+ * Fields the next stage requires that are still empty: what the detail page
+ * lists under "Required to move forward".
+ */
+export function getMissingFieldsForNextStage(context: ExtractedContext): string[] {
+  const nextStage = context.nextAllowedStages[0];
+  return nextStage ? getRequiredFieldsForStage(context, nextStage) : [];
 }
 
 /**

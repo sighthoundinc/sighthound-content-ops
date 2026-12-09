@@ -44,6 +44,7 @@ import { isMissingSocialOwnershipColumnsError } from "@/lib/social-post-schema";
 import { getWorkflowStage } from "@/lib/status";
 import type { PublisherStageStatus, WriterStageStatus } from "@/lib/types";
 import { fetchFacts, type FactContext } from "@/app/api/ai/utils/fact-provider";
+import { getActingParty, getBlogOwnerId } from "@/app/api/ai/utils/actor";
 import { buildSafeLinks } from "@/app/api/ai/utils/safe-links";
 import {
   buildCacheKey,
@@ -129,7 +130,7 @@ async function getEntityState(
     const { data, error } = await supabase
       .from("blogs")
       .select(
-        `id, title, writer_status, publisher_status, overall_status, google_doc_url, 
+        `id, title, writer_status, publisher_status, overall_status, google_doc_url, live_url,
          writer_id, publisher_id, scheduled_publish_date, site, created_by, updated_at`
       )
       .eq("id", entityId)
@@ -157,10 +158,12 @@ async function getEntityState(
         writer_id: !!data.writer_id,
         draft_doc_link: !!data.google_doc_url,
         google_doc_url: !!data.google_doc_url,
+        live_url: !!data.live_url,
         publisher_id: !!data.publisher_id,
         scheduled_publish_date: !!data.scheduled_publish_date,
       },
-      ownerId: data.writer_id || data.created_by || userId,
+      // Owner depends on the stage: the writer while writing, then the publisher.
+      ownerId: getBlogOwnerId(data) || userId,
       reviewerId: data.publisher_id,
       title: data.title || undefined,
       updatedAt: (data.updated_at as string | null) || undefined,
@@ -290,22 +293,9 @@ const ACTION_INTENTS: ReadonlySet<AskAIIntent> = new Set<AskAIIntent>([
 function deriveAssignee(
   facts: FactContext
 ): { name?: string; role?: string } | null {
-  if (!facts) return null;
-  if (facts.kind === "blog") {
-    if (facts.publisherName) return { name: facts.publisherName, role: "Publisher" };
-    if (facts.writerName) return { name: facts.writerName, role: "Writer" };
-    return null;
-  }
-  if (facts.kind === "social_post") {
-    if (facts.assignedToName) return { name: facts.assignedToName, role: "Assigned to" };
-    if (facts.reviewerName) return { name: facts.reviewerName, role: "Reviewer" };
-    if (facts.creatorName) return { name: facts.creatorName, role: "Creator" };
-    return null;
-  }
-  if (facts.kind === "idea") {
-    if (facts.creatorName) return { name: facts.creatorName, role: "Submitted by" };
-  }
-  return null;
+  // Same "who acts now" the answers use, so the pill can't disagree with them.
+  const party = getActingParty(facts);
+  return party?.name ? { name: party.name, role: party.role } : null;
 }
 
 export async function POST(

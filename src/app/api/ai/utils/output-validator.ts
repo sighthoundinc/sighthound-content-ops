@@ -23,7 +23,8 @@ export interface OutputValidationIssue {
     | "empty_answer"
     | "answer_too_long"
     | "next_step_too_long"
-    | "too_many_next_steps";
+    | "too_many_next_steps"
+    | "unexpected_url";
   detail: string;
 }
 
@@ -35,6 +36,18 @@ export interface OutputValidationResult {
 export interface ValidatableGeminiOutput {
   answer: string;
   nextSteps?: string[];
+  /** URLs the answer may contain (the server's curated links); anything else is rejected. */
+  allowedUrls?: string[];
+}
+
+const URL_PATTERN = /(?:https?:\/\/|www\.)[^\s<>"')\]]+/gi;
+
+function findUnexpectedUrl(text: string, allowed: Set<string>): string | null {
+  for (const raw of text.match(URL_PATTERN) ?? []) {
+    const url = raw.replace(/[.,;:!?]+$/, "");
+    if (!allowed.has(url)) return url;
+  }
+  return null;
 }
 
 const MAX_ANSWER_CHARS = 900;
@@ -77,6 +90,17 @@ export function validateGeminiOutput(
       });
       break;
     }
+  }
+
+  // Free text in records could try to make the model point people at a URL.
+  const allowed = new Set(output.allowedUrls ?? []);
+  const strayUrl =
+    findUnexpectedUrl(answer, allowed) ??
+    (Array.isArray(output.nextSteps)
+      ? output.nextSteps.map((step) => findUnexpectedUrl(String(step), allowed)).find(Boolean) ?? null
+      : null);
+  if (strayUrl) {
+    issues.push({ code: "unexpected_url", detail: `Answer contained a URL that is not a curated link: "${strayUrl}"` });
   }
 
   const steps = Array.isArray(output.nextSteps) ? output.nextSteps : [];

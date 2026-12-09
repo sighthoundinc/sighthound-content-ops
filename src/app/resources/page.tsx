@@ -74,6 +74,15 @@ export default function ResourcesPage() {
                 <InternalPageLink href="#tools">6) Visibility tools</InternalPageLink>
               </li>
               <li>
+                <InternalPageLink href="#search">Search</InternalPageLink>
+              </li>
+              <li>
+                <InternalPageLink href="#ideas">Ideas</InternalPageLink>
+              </li>
+              <li>
+                <InternalPageLink href="#ask-ai">Ask AI</InternalPageLink>
+              </li>
+              <li>
                 <InternalPageLink href="#gates">7) Transition gates</InternalPageLink>
               </li>
               <li>
@@ -503,6 +512,51 @@ export default function ResourcesPage() {
                 <InternalPageLink href="/settings">Settings</InternalPageLink> — your profile,
                 timezone, notifications, and connected services.
               </li>
+            </ul>
+          </Section>
+
+          <Section id="search" title="Search">
+            <p>
+              Search is the <span className="font-medium">Search</span> button in the top bar. It
+              finds blogs, social posts and ideas by title, plus pages and commands.
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Type at least two characters. Every word you type must be in the title, in any order. Extra spaces, commas and quote style (straight or curly) don&apos;t matter.</li>
+              <li>Results are ranked: titles that start with your words first, then titles where a word starts with them, then the rest. Blogs, social posts and ideas each keep a few slots, so a long list of blogs doesn&apos;t hide a matching post. At most 15 results show.</li>
+              <li>Pick a result to open it. An idea that has become a blog opens that blog; an idea that is still open opens the Ideas page scrolled to it.</li>
+              <li>It does not search comments, owners or statuses. Use the Dashboard filters for those.</li>
+              <li>The <span className="font-medium">Shortcut</span> link at the bottom of the search box lists the keyboard shortcuts.</li>
+            </ul>
+          </Section>
+
+          <Section id="ideas" title="Ideas">
+            <p>
+              <InternalPageLink href="/ideas">Ideas</InternalPageLink> is where content starts:
+              capture a topic, then turn it into a scheduled blog or a social post.
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li><span className="font-medium text-ink">Quick capture</span> at the top saves a title in one step. <span className="font-medium text-ink">New Idea</span> adds the site, a description and the kind: <em>New</em> content, or a <em>Refresh</em> of an already published blog.</li>
+              <li>Each idea shows its comments and references. <span className="font-medium text-ink">Edit Idea</span> changes it.</li>
+              <li><span className="font-medium text-ink">Convert to Blog</span> creates the blog assignment and the idea leaves the active list; its blog is where work continues. <span className="font-medium text-ink">Convert to Social Post</span> opens a new social post with the title filled in.</li>
+              <li>Only the person who added an idea, or an admin, can delete it.</li>
+              <li>The <span className="font-medium text-ink">Kind</span> filter narrows the list to new or refresh ideas.</li>
+            </ul>
+          </Section>
+
+          <Section id="ask-ai" title="Ask AI">
+            <p>
+              Ask AI is the <span className="font-medium">Ask AI</span> button in the top bar on
+              blog and social post pages, and on Dashboard, Tasks and Calendar. It explains stages,
+              blockers, ownership and next steps from live data. It never writes content, edits a
+              record or moves anything between stages.
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li><span className="font-medium text-ink">On a blog or post:</span> ask what is blocking it, what is still needed to move on, who has it right now, or when it is scheduled and whether that is late.</li>
+              <li><span className="font-medium text-ink">On Dashboard, Tasks and Calendar:</span> ask about the whole team&apos;s open work, for example what is waiting on you, what is late, or what a person is working on. Answers link to the blogs and posts they name.</li>
+              <li><span className="font-medium text-ink">Follow-ups:</span> type another question under the answer; Ask AI keeps the conversation in view. <em>Start over</em> clears it.</li>
+              <li>If something isn&apos;t on record, or you can&apos;t see it, Ask AI says so instead of guessing.</li>
+              <li>If the AI model is unavailable (for example billing credits ran out), the panel says so and shows a basic rule-based view that may not answer your exact question.</li>
+              <li>Expand <em>Based on</em> under an answer to see the links it used.</li>
             </ul>
           </Section>
 

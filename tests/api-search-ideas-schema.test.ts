@@ -47,8 +47,11 @@ describe("global search idea schema", () => {
     expect(response.status).toBe(200);
     expect(adminClient.from).toHaveBeenCalledTimes(1);
     expect(adminClient.from).toHaveBeenCalledWith("blog_ideas");
-    expect(query.select).toHaveBeenCalledWith("id,title,site,created_at");
+    expect(query.select).toHaveBeenCalledWith(
+      "id,title,site,created_at,is_converted,converted_blog_id"
+    );
     expect(query.select.mock.calls[0]?.[0]).not.toContain("updated_at");
+    expect(query.ilike).toHaveBeenCalledWith("title", "%relay%");
     expect(query.order).toHaveBeenCalledWith("created_at", {
       ascending: false,
     });

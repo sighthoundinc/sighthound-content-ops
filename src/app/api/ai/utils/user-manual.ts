@@ -10,16 +10,16 @@
  * "which fields are required at which stage?") from the canonical user manual
  * rather than guessing or deferring to the deterministic snapshot.
  *
- * Truncation strategy: the full manual is ~3K tokens. To keep the system
- * prompt under control, we trim the `Ask AI` section (meta content about
- * this assistant itself) and cap the final payload at 10K characters. On
- * any read failure we fall back to a short built-in summary so the prompt
- * never breaks.
+ * Sections left out: "Ask AI" (meta content about this assistant itself) and
+ * "Visual direction" (design notes, not app behaviour). Everything else is
+ * kept; the cap below is only a safety net and must stay above the manual's
+ * size (a test fails if the cap would cut real content). On any read failure
+ * we fall back to a short built-in summary so the prompt never breaks.
  */
 import fs from "node:fs";
 import path from "node:path";
 
-const MAX_MANUAL_CHARS = 10_000;
+export const MAX_MANUAL_CHARS = 36_000;
 
 const FALLBACK_SUMMARY = `
 # Content Relay \u2014 Summary
@@ -28,6 +28,17 @@ Blog sub-statuses: writer = not_started/in_progress/pending_review/needs_revisio
 Ownership: work stages assigned to worker/creator; review stages assigned to reviewer/editor; terminal stages have no active owner.
 Required-field gates are enforced at each transition. Published state is the successful terminal; it is not a blocker.
 `.trim();
+
+const EXCLUDED_MANUAL_HEADINGS = ["## Ask AI", "## Visual direction"];
+
+/** Removes whole `## ` sections whose heading starts with one of `headings`. */
+export function stripManualSections(markdown: string, headings: string[]): string {
+  return markdown
+    .split(/(?=^## )/m)
+    .filter((section) => !headings.some((heading) => section.startsWith(heading)))
+    .join("")
+    .trim();
+}
 
 let cachedManual: string | null = null;
 let resolved = false;
@@ -38,12 +49,7 @@ function loadManual(): string {
   try {
     const manualPath = path.join(process.cwd(), "HOW_TO_USE_APP.md");
     let content = fs.readFileSync(manualPath, "utf-8");
-    // Drop the "Ask AI" meta section \u2014 it's about this assistant itself
-    // and would confuse the grounding source.
-    const askAiHeadingIndex = content.indexOf("## Ask AI");
-    if (askAiHeadingIndex !== -1) {
-      content = content.slice(0, askAiHeadingIndex).trimEnd();
-    }
+    content = stripManualSections(content, EXCLUDED_MANUAL_HEADINGS);
     if (content.length > MAX_MANUAL_CHARS) {
       content = content.slice(0, MAX_MANUAL_CHARS) + "\n\n[manual truncated]";
     }

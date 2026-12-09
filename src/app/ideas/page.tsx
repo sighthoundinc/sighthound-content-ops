@@ -2,7 +2,7 @@
 
 import { hasClientCache, readClientCache, writeClientCache } from "@/lib/client-cache";
 import { DialogFocusScope } from "@/components/dialog-focus-scope";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { AppShell } from "@/components/app-shell";
@@ -147,6 +147,13 @@ export default function IdeasPage() {
     showError(error);
   }, [error, showError]);
 
+  // /ideas?focus=<id> (from search): scroll to that idea and highlight it.
+  const [focusedIdeaId, setFocusedIdeaId] = useState<string | null>(null);
+  const hasScrolledToFocusRef = useRef(false);
+  useEffect(() => {
+    setFocusedIdeaId(new URLSearchParams(window.location.search).get("focus"));
+  }, []);
+
   const activeIdeas = useMemo(
     () =>
       ideas.filter(
@@ -154,6 +161,24 @@ export default function IdeasPage() {
       ),
     [ideas, kindFilter]
   );
+
+  useEffect(() => {
+    if (!focusedIdeaId || isLoading) {
+      return;
+    }
+    const target = ideas.find((idea) => idea.id === focusedIdeaId && !idea.is_converted);
+    if (target && kindFilter !== "all" && (target.kind ?? "new") !== kindFilter) {
+      // The kind filter would hide it.
+      setKindFilter("all");
+      return;
+    }
+    const element = document.getElementById(`idea-${focusedIdeaId}`);
+    if (element && !hasScrolledToFocusRef.current) {
+      // Once only: later list changes (quick capture, edits) must not yank the page.
+      hasScrolledToFocusRef.current = true;
+      element.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [focusedIdeaId, ideas, isLoading, kindFilter]);
 
   useEffect(() => {
     if (activeIdeas.length === 0) {
@@ -498,7 +523,15 @@ export default function IdeasPage() {
             ) : (
               <ul className="space-y-3">
                 {activeIdeas.map((idea) => (
-                  <li key={idea.id} className="rounded-md border border-[color:var(--sh-gray-200)] p-4">
+                  <li
+                    key={idea.id}
+                    id={`idea-${idea.id}`}
+                    className={`rounded-md border p-4 ${
+                      idea.id === focusedIdeaId
+                        ? "border-brand shadow-brand-focus"
+                        : "border-[color:var(--sh-gray-200)]"
+                    }`}
+                  >
                     <h4 className="text-base font-semibold text-ink">{idea.title}</h4>
                     <p className="mt-1 text-sm text-navy-500">
                       Site: {idea.site}

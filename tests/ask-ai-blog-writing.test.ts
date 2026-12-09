@@ -26,6 +26,7 @@ describe("Ask AI — blog in Writing phase (regression)", () => {
     title: string | null;
     writer_id: string | null;
     google_doc_url: string | null;
+    live_url?: string | null;
     publisher_id: string | null;
     scheduled_publish_date: string | null;
   }) {
@@ -44,6 +45,7 @@ describe("Ask AI — blog in Writing phase (regression)", () => {
         title: !!row.title,
         writer_id: !!row.writer_id,
         draft_doc_link: !!row.google_doc_url,
+        live_url: !!row.live_url,
         google_doc_url: !!row.google_doc_url,
         publisher_id: !!row.publisher_id,
         scheduled_publish_date: !!row.scheduled_publish_date,

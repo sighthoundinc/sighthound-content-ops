@@ -243,8 +243,24 @@ Shared detail-page usability helpers:
   - Below `lg`: right-rail cards move into the main vertical flow (no side column).
 - Keyboard shortcuts for detail pages (jump to next required field, run primary action) are documented only in the shared shortcuts modal (profile menu → `Shortcuts`). Main pages no longer print key combos inline.
 
+## 6a) Search
+Search is the **Search** button in the top bar. It finds blogs, social posts and ideas by title, plus pages and commands.
+- Type at least two characters. Every word you type must appear in the title, in any order; extra spaces, commas and quote style (straight or curly) don't matter.
+- Results are ranked: titles that start with your words first, then titles where a word starts with them, then the rest. Blogs, social posts and ideas each keep a few slots, so a long list of blogs doesn't hide a matching post. At most 15 results show.
+- Pick a result to open it. An idea that has become a blog opens that blog; an idea that is still open opens the Ideas page scrolled to it.
+- It does not search comments, owners or statuses. Use the Dashboard filters for those.
+- The Search button also lists the keyboard shortcuts through its **Shortcut** link.
+
+## 6b) Ideas
+[Ideas](/ideas) is where content starts: capture a topic, then turn it into a scheduled blog or a social post.
+- **Quick capture** at the top saves a title in one step; **New Idea** adds the site, a description and the kind (**New** content, or a **Refresh** of an already published blog).
+- Each idea shows its comments and references. **Edit Idea** changes it.
+- **Convert to Blog** creates the blog assignment and the idea leaves the active list; its blog is where work continues. **Convert to Social Post** opens a new social post with the title filled in.
+- Only the person who added an idea, or an admin, can delete it.
+- The **Kind** filter narrows the list to new or refresh ideas.
+
 ## Ask AI (guidance-only)
-Ask AI lives on blog, social post, and idea detail pages, and on Dashboard, Tasks and Calendar. It never edits records or runs transitions.
+Ask AI lives on blog and social post detail pages, and on Dashboard, Tasks and Calendar. It never edits records or runs transitions.
 
 ### What you can ask
 - **Workflow questions** (what to do next, why you're stuck):
@@ -253,7 +269,7 @@ Ask AI lives on blog, social post, and idea detail pages, and on Dashboard, Task
   - `What do I need before moving to review?`
 - **Factual questions** about the record (grounded in DB metadata, never guessed):
   - `What is the title of this blog?`
-  - `Who is the writer?` / `Who created this post?` / `Who submitted this idea?`
+  - `Who is the writer?` / `Who created this post?` / `Who has this right now?`
   - `When was this published?` / `When was this scheduled?`
   - `How long did it take from draft to publish?`
 - **Team questions** (on Dashboard, Tasks and Calendar), answered from every open blog and social post, not only your own:
@@ -265,14 +281,13 @@ Ask AI lives on blog, social post, and idea detail pages, and on Dashboard, Task
 - If the AI model is unavailable, the panel says so and shows a basic rule-based view of the record instead; that view may not answer your exact question.
 
 ### In-panel controls
-- **Quick prompts** are context-aware (different suggestions for blogs, social posts, and ideas).
+- **Quick prompts** are context-aware (different suggestions for blogs, social posts, and your team's workspace pages).
 - **Follow-up questions**: after an answer, type another question in the box at the bottom. Ask AI keeps the conversation in view and understands what "it" or "that" refers to.
 - **Start over** (below the latest answer) clears the conversation and returns the panel to quick prompts without closing it.
 - **Retry** (on errors) replays your last question.
 - The panel clears automatically when you navigate to a different record.
 
 ### Stage-specific behavior
-- On **ideas**, Ask AI never shows workflow blockers — ideas are intake-only.
 - On **blogs**, timeline answers prefer the real publish event; if the displayed date differs (because admin backdated it) both are surfaced.
 - All dates render in the timezone you’ve set in [Settings](/settings).
 

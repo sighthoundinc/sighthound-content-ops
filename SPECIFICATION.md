@@ -234,6 +234,8 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
   - `timeline` answers creation, schedule, and publish dates plus draft-to-publish duration for blogs.
 - Blog timeline answers prefer `actualPublishedAt` over `displayPublishedDate`; when the two differ, the displayed date is disclosed as “shown as …”.
 - Workspace requests (`entityType = "workspace"`, on Dashboard / Tasks / Calendar) read the whole team's open blogs and social posts under the caller's RLS, capped at 40 items sorted caller-first. Each item exposes a friendly stage, who it is waiting on (by name), overdue flag, days since last update, and whether it is the caller's. The deterministic fallback is a count summary plus the items waiting on the caller and the overdue ones. Answers link to the records they name (max 6). Facts sent to the model carry names, never email addresses.
+- "Can move on" answers account for the next stage's missing required fields; "who acts now" comes from one shared helper (pill, answers and model snapshot agree); unpublished blogs never report their pre-filled display date as published; a post awaiting its live link is never late.
+- Model answers may not contain URLs other than the curated links; record text is marked as data in the prompt.
 - Ideas never report workflow blockers (including the terminal-stage blocker); ideas are intake-only.
 - When `questionIntent` is factual, `blockers`, `qualityIssues`, `nextSteps` are empty and `confidence` is `0`.
 - Response includes deterministic workflow data plus prompt-specific metadata:
@@ -328,9 +330,9 @@ Blogs and social posts support bidirectional navigation and context visibility t
   - `view_ideas` → include ideas.
 - Query shape:
   - Empty query returns most-recently-updated blogs/social posts; ideas are ordered by `created_at` because `blog_ideas` has no `updated_at` column.
-  - Non-empty query performs case-insensitive partial match (`ilike`) on `title`; wildcard metacharacters (`%`, `_`) are stripped.
-- Per-group limit: 10 rows. Response shape: `{ query, results: SearchResult[] }`.
-- `SearchResult` fields: `id`, `title`, `kind` (`blog` | `social` | `idea`), `site`, `href`, `statusLabel?`.
+  - Non-empty query splits into words; every word must be in the `title` (one case-insensitive `ilike` per word, any order). User-typed `%`, `_` and `\` are stripped; a typed quote matches straight or curly quotes.
+- Each table is read 25 rows deep (newest first), then ranked (starts-with, word-start, anywhere) and mixed so each kind keeps up to 4 slots; at most 15 results are returned. Response shape: `{ query, results: SearchResult[] }`. If every searched table fails the response is 500 `{ success: false }`, never an empty 200.
+- `SearchResult` fields: `id`, `title`, `kind` (`blog` | `social` | `idea`), `site`, `href`, `statusLabel?`, `converted?` (ideas). A converted idea's `href` is its blog; an open idea's is `/ideas?focus=<id>` (the Ideas page scrolls to and highlights it).
 - Response headers: `Cache-Control: no-store`.
 - Performance budget: <250 ms p50 (tracked via `palette:first-result` mark).
 

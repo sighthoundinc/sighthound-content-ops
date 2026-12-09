@@ -13,6 +13,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ACTIVE_SOCIAL_STATUSES } from "@/lib/task-logic";
+import { getWorkflowStage, WORKFLOW_STAGE_LABELS } from "@/lib/status";
 import {
   getPublisherTaskActionState,
   getWriterTaskActionState,
@@ -24,7 +25,7 @@ import type {
   WriterStageStatus,
 } from "@/lib/types";
 import { CANONICAL_STATUS_LABELS } from "./canonical-labels";
-import { todayInTimezone } from "./gemini-client";
+import { todayInTimezone } from "./humanize";
 import type { AskAISafeLink } from "./safe-links";
 
 export interface WorkspaceItem {
@@ -120,7 +121,8 @@ export function summariseWorkspace(input: {
   const blogItems: WorkspaceItem[] = input.blogs.map((row) => {
     const writerStatus = (row.writer_status ?? "not_started") as WriterStageStatus;
     const publisherStatus = (row.publisher_status ?? "not_started") as PublisherStageStatus;
-    const inWriting = writerStatus !== "completed";
+    const workflowStage = getWorkflowStage({ writerStatus, publisherStatus });
+    const inWriting = workflowStage === "writing";
     // Same rules the Tasks page uses to decide whose move it is.
     const actorId = inWriting
       ? getWriterTaskActionState(writerStatus) === "action_required"
@@ -134,9 +136,14 @@ export function summariseWorkspace(input: {
       id: row.id,
       title: row.title ?? "Untitled blog",
       site: row.site,
-      stage: inWriting
-        ? `Writing: ${label(writerStatus)}`
-        : `Publishing: ${label(publisherStatus)}`,
+      // Same stage names the rest of the app uses; "Ready for Publishing"
+      // is writing done with publishing not started yet.
+      stage:
+        workflowStage === "writing"
+          ? `Writing: ${label(writerStatus)}`
+          : workflowStage === "ready"
+            ? WORKFLOW_STAGE_LABELS.ready
+            : `Publishing: ${label(publisherStatus)}`,
       waitingOn: nameOf(actorId),
       scheduledDate: row.scheduled_publish_date,
       overdue: isOverdue(row.scheduled_publish_date, today),
@@ -157,7 +164,8 @@ export function summariseWorkspace(input: {
       stage: label(status),
       waitingOn: nameOf(actorId),
       scheduledDate: row.scheduled_date,
-      overdue: isOverdue(row.scheduled_date, today),
+      // A post awaiting its live link already went out on its date.
+      overdue: status !== "awaiting_live_link" && isOverdue(row.scheduled_date, today),
       daysSinceUpdate: daysBetween(row.updated_at, now),
       mine:
         row.created_by === userId ||

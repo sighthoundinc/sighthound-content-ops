@@ -3,12 +3,16 @@ import type { ExtractedContext } from "./context-extractor";
 import type { Blocker } from "@/lib/blocker-detector";
 import type { QualityIssue } from "@/lib/quality-checker";
 import {
+  daysBeforeToday,
   humanizeDateOnly,
   humanizeDuration,
   humanizeField,
   humanizeFieldList,
   humanizeStatus,
+  todayInTimezone,
 } from "./humanize";
+import { getMissingFieldsForNextStage } from "./response-generator";
+import { getActingParty } from "./actor";
 
 export interface PromptRoutingInput {
   prompt?: string;
@@ -64,6 +68,17 @@ const INTENT_KEYWORDS: Array<{ intent: AskAIIntent; keywords: string[] }> = [
       "who is the creator",
       "who submitted",
       "who posted",
+      "who has this",
+      "who has it",
+      "who owns",
+      "who is working",
+      "who's working",
+      "whos working",
+      "whose turn",
+      "who needs to act",
+      "who is waiting on",
+      "who's waiting on",
+      "who is responsible",
       "who is assigned",
       "who is the assignee",
       "writer of this",
@@ -83,6 +98,14 @@ const INTENT_KEYWORDS: Array<{ intent: AskAIIntent; keywords: string[] }> = [
       "created on",
       "draft to publish",
       "time to publish",
+      "when is",
+      "is it late",
+      "is this late",
+      "how late",
+      "overdue",
+      "due date",
+      "deadline",
+      "scheduled for",
     ],
   },
   // Lookup/retrieval must precede `transition` so phrases like
@@ -246,20 +269,26 @@ function buildFactualAnswer(
       }
       case "people": {
         const parts: string[] = [];
+        const writingDone = facts.writerStatus === "completed";
+        const published = facts.workflowStage === "published";
         if (facts.writerName) {
-          parts.push(`${facts.writerName} wrote it`);
+          parts.push(writingDone ? `${facts.writerName} wrote it` : `${facts.writerName} is the writer`);
         } else if (facts.writerUnavailable) {
           parts.push("a writer is assigned (name isn’t available to you)");
         }
         if (facts.publisherName) {
-          parts.push(`${facts.publisherName} handled publishing`);
+          parts.push(
+            published ? `${facts.publisherName} handled publishing` : `${facts.publisherName} is the publisher`
+          );
         } else if (facts.publisherUnavailable) {
           parts.push("a publisher is assigned (name isn’t available to you)");
+        } else if (parts.length > 0 && !published && writingDone) {
+          parts.push("no publisher is assigned yet");
         }
-        if (parts.length > 0) {
-          return `${parts.join(" and ")}.`;
+        if (parts.length === 0) {
+          return "I don’t know who’s assigned on this blog yet.";
         }
-        return "I don’t know who’s assigned on this blog yet.";
+        return `${parts.join(" and ")}.${actingNowSentence(facts)}`;
       }
       case "timeline": {
         const bits: string[] = [];
@@ -269,8 +298,13 @@ function buildFactualAnswer(
         // Prefer the authoritative publish event (actualPublishedAt) over the
         // cosmetic display date. If the two clearly differ, mention both so
         // the user knows the displayed date was backdated/adjusted.
-        const actualLabel = facts.actualPublishedAt;
-        const displayLabel = facts.displayPublishedDate;
+        // Only a published blog has a publish date; the display date is
+        // pre-filled with the schedule on the rest.
+        const isPublished = facts.workflowStage
+          ? facts.workflowStage === "published"
+          : !!facts.actualPublishedAt;
+        const actualLabel = isPublished ? facts.actualPublishedAt : undefined;
+        const displayLabel = isPublished ? facts.displayPublishedDate : undefined;
         const actualDay = actualLabel ? actualLabel.slice(0, 10) : undefined;
         const displayDay = displayLabel ? displayLabel.slice(0, 10) : undefined;
         if (actualLabel) {
@@ -284,14 +318,14 @@ function buildFactualAnswer(
           } else {
             bits.push(`published ${humanizeDateOnly(actualLabel, tz)}`);
           }
-        } else if (displayLabel) {
+        } else if (displayLabel && isPublished) {
           bits.push(`published ${humanizeDateOnly(displayLabel, tz)}`);
         }
         if (typeof facts.timeToPublishDays === "number") {
           bits.push(
             `took ${humanizeDuration(facts.timeToPublishDays)} from draft to publish`
           );
-        } else if (facts.scheduledPublishDate && !actualLabel && !displayLabel) {
+        } else if (facts.scheduledPublishDate && !isPublished) {
           bits.push(
             `scheduled for ${humanizeDateOnly(facts.scheduledPublishDate, tz)}`
           );
@@ -300,7 +334,10 @@ function buildFactualAnswer(
           return "I don’t have enough timeline info for this blog.";
         }
         const sentence = bits.join(", ");
-        return `${sentence[0].toUpperCase()}${sentence.slice(1)}.`;
+        const late = isPublished
+          ? ""
+          : ` ${scheduleSentence(facts.scheduledPublishDate, tz, "blog")}`;
+        return `${sentence[0].toUpperCase()}${sentence.slice(1)}.${late}`.trimEnd();
       }
       case "lookup": {
         const lower = (input.prompt ?? "").toLowerCase();
@@ -385,7 +422,13 @@ function buildFactualAnswer(
           return "I don’t have enough timeline info for this social post.";
         }
         const sentence = bits.join(", ");
-        return `${sentence[0].toUpperCase()}${sentence.slice(1)}.`;
+        const note =
+          facts.status === "published"
+            ? ""
+            : facts.status === "awaiting_live_link"
+              ? " It has been posted; it only needs its live link."
+              : ` ${scheduleSentence(facts.scheduledDate, tz, "post")}`;
+        return `${sentence[0].toUpperCase()}${sentence.slice(1)}.${note}`.trimEnd();
       }
       case "lookup": {
         const lower = (input.prompt ?? "").toLowerCase();
@@ -462,14 +505,44 @@ function buildFactualAnswer(
   return null;
 }
 
+/** " Right now it's with Ali (writer)." — empty when nobody acts or nobody is named. */
+function actingNowSentence(facts: Parameters<typeof getActingParty>[0]): string {
+  const party = getActingParty(facts);
+  if (!party) return "";
+  if (party.name) return ` Right now it’s with ${party.name} (${party.role.toLowerCase()}).`;
+  return party.role === "Reviewer" ? " Right now it’s waiting on a reviewer." : "";
+}
+
+/** "It isn't published yet, and that date was 3 days ago, so it's late." */
+function scheduleSentence(
+  scheduled: string | undefined,
+  timezone: string | null,
+  noun: "blog" | "post"
+): string {
+  if (!scheduled) return `It has no scheduled date yet.`;
+  const days = daysBeforeToday(scheduled, todayInTimezone(timezone ?? "America/New_York"));
+  if (days === null) return "";
+  const unit = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+  if (days > 0) return `It isn’t published yet and that date was ${unit(days)} ago, so it’s late.`;
+  if (days === 0) return `That’s today, and the ${noun} isn’t published yet.`;
+  return `That’s in ${unit(-days)}, so it isn’t late.`;
+}
+
 function buildAnswer(intent: AskAIIntent, input: PromptRoutingInput): string {
   const statusLabel = humanizeStatus(input.context.currentStatus);
   const criticalBlockers = input.blockers.filter((blocker) => blocker.severity === "critical");
   const missingFields = getMissingFields(input.blockers);
+  // What the page lists under "Required to move forward".
+  const nextStage = input.context.nextAllowedStages[0];
+  const missingForNext = getMissingFieldsForNextStage(input.context);
+  const missingForNextText = humanizeFieldList(missingForNext);
 
   switch (intent) {
     case "blockers":
       if (criticalBlockers.length === 0) {
+        if (nextStage && missingForNext.length > 0) {
+          return `Nothing is wrong in ${statusLabel}, but you can’t move on to ${humanizeStatus(nextStage)} until the ${missingForNextText} ${missingForNext.length > 1 ? "are" : "is"} added.`;
+        }
         return `You’re in ${statusLabel} with nothing blocking you right now.`;
       }
 
@@ -478,11 +551,12 @@ function buildAnswer(intent: AskAIIntent, input: PromptRoutingInput): string {
         .map((blocker) => humanizeBlockerMessage(blocker.message, blocker.field))
         .join(" and ")}.`;
     case "requirements":
-      if (missingFields.length === 0) {
+      const stillMissing = [...new Set([...missingFields, ...missingForNext])];
+      if (stillMissing.length === 0) {
         return `Nothing missing — the next move from ${statusLabel} is ready to go.`;
       }
 
-      return `Before you can move on from ${statusLabel}, finish the ${humanizeFieldList(missingFields)}.`;
+      return `Before you can move on from ${statusLabel}, finish the ${humanizeFieldList(stillMissing)}.`;
     case "ownership":
       if (input.context.userRole === "admin") {
         return `As an admin, you can guide or unblock this record even when you aren’t the current assignee.`;
@@ -494,13 +568,16 @@ function buildAnswer(intent: AskAIIntent, input: PromptRoutingInput): string {
 
       return `You’re not the assignee right now, so the next transition has to come from whoever owns it.`;
     case "transition": {
-      const nextStage = input.context.nextAllowedStages[0];
       if (!nextStage) {
         return `This one’s already at ${statusLabel} — it’s the final stage, there’s nothing further to move to.`;
       }
 
       if (criticalBlockers.length > 0) {
         return `You can’t move to ${humanizeStatus(nextStage)} yet — a couple of requirements still need to be wrapped up.`;
+      }
+
+      if (missingForNext.length > 0) {
+        return `You can’t move to ${humanizeStatus(nextStage)} yet — the ${missingForNextText} ${missingForNext.length > 1 ? "are" : "is"} still missing.`;
       }
 
       return `You’re good to move from ${statusLabel} to ${humanizeStatus(nextStage)}.`;
@@ -526,6 +603,10 @@ function buildAnswer(intent: AskAIIntent, input: PromptRoutingInput): string {
     default:
       if (input.canProceed) {
         return `You’re in ${statusLabel} and clear to move forward — just take the next action.`;
+      }
+
+      if (criticalBlockers.length === 0 && nextStage && missingForNext.length > 0) {
+        return `You’re in ${statusLabel}. To move on to ${humanizeStatus(nextStage)}, finish the ${missingForNextText}.`;
       }
 
       return `You’re in ${statusLabel}. Clear the blockers below and you’ll be ready for the next step.`;
@@ -579,7 +660,11 @@ function buildIntentAwareNextSteps(intent: AskAIIntent, input: PromptRoutingInpu
     ]);
   }
 
-  if (intent === "blockers" && input.blockers.length === 0) {
+  if (
+    intent === "blockers" &&
+    input.blockers.length === 0 &&
+    getMissingFieldsForNextStage(input.context).length === 0
+  ) {
     return dedupeSteps([
       "Nothing’s in the way — go ahead with the next move.",
       ...input.deterministicNextSteps

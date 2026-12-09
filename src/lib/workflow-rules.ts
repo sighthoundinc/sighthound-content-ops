@@ -39,7 +39,8 @@ export const BLOG_WORKFLOW: WorkflowDefinition = {
     writing: ["title", "writer_id"],
     ready: ["title", "writer_id", "draft_doc_link"],
     publishing: ["title", "writer_id", "draft_doc_link", "publisher_id"],
-    published: ["title", "writer_id", "draft_doc_link", "publisher_id"]
+    // The detail page also requires the Live URL before publishing.
+    published: ["title", "writer_id", "draft_doc_link", "publisher_id", "live_url"]
   },
   description: "Blog workflow: Writing -> Ready -> Publishing -> Published"
 };
@@ -65,7 +66,7 @@ export const SOCIAL_POST_WORKFLOW: WorkflowDefinition = {
   requiredFieldsByStage: {
     draft: ["product", "type", "canva_url"],
     in_review: ["product", "type", "canva_url"],
-    changes_requested: ["product", "type", "canva_url"],
+    changes_requested: [], // Revising: the app asks for nothing new (REQUIRED_FIELDS_FOR_STATUS)
     creative_approved: ["product", "type", "canva_url", "caption", "platforms", "scheduled_publish_date"],
     ready_to_publish: ["product", "type", "canva_url", "caption", "platforms", "scheduled_publish_date"],
     awaiting_live_link: ["product", "type", "canva_url", "caption", "platforms", "scheduled_publish_date"],

@@ -42,6 +42,7 @@ const FIELD_LABELS: Record<string, string> = {
   platforms: "platforms",
   associated_blog_id: "associated blog",
   live_link: "live link",
+  live_url: "Live URL",
   site: "site",
   description: "description",
   converted_blog_id: "converted blog",
@@ -86,6 +87,24 @@ export function humanizeFieldList(values: string[]): string {
 }
 
 const DEFAULT_TZ = "America/New_York";
+
+/** Today as YYYY-MM-DD in the given timezone (falls back to UTC when invalid). */
+export function todayInTimezone(timeZone: string): string {
+  try {
+    // en-CA renders as YYYY-MM-DD.
+    return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+/** Whole days from `date` (YYYY-MM-DD or timestamp) to `today` (YYYY-MM-DD); negative = in the future. */
+export function daysBeforeToday(date: string, today: string): number | null {
+  const a = Date.parse(`${date.slice(0, 10)}T00:00:00Z`);
+  const b = Date.parse(`${today}T00:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  return Math.round((b - a) / 86_400_000);
+}
 const HUMANIZE_DATE_PATTERN = "MMM d, yyyy";
 
 /**

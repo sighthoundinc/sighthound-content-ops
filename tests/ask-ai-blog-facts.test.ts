@@ -45,6 +45,7 @@ function runPipeline(prompt: string, facts: BlogFacts | null) {
       title: !!facts?.title,
       writer_id: !!facts?.writerName,
       draft_doc_link: !!facts?.googleDocUrl,
+      live_url: !!facts?.liveUrl,
       google_doc_url: !!facts?.googleDocUrl,
       publisher_id: !!facts?.publisherName,
       scheduled_publish_date: !!facts?.scheduledPublishDate,

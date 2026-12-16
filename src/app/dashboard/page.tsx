@@ -10,6 +10,7 @@ import dynamic from "next/dynamic";
 
 import { AppShell } from "@/components/app-shell";
 import { BusyLabel, Button, buttonClass } from "@/components/button";
+import { CountUp } from "@/components/count-up";
 import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
 
 // Inline relative-time formatter. Avoids pulling date-fns into the initial
@@ -4099,7 +4100,7 @@ export default function DashboardPage() {
             ? `New blogs: ${metricBreakdown.blogs} · Refreshed: ${metricBreakdown.refreshed} · Social: ${metricBreakdown.social}`
             : `Blogs: ${metricBreakdown.blogs} · Social: ${metricBreakdown.social}`}
         </p>
-        <p className={getOverviewMetricValueClass(isActive)}>{metricTotal}</p>
+        <p className={getOverviewMetricValueClass(isActive)}><CountUp value={metricTotal} /></p>
       </button>
     );
   };

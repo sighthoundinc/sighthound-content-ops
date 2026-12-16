@@ -6,6 +6,12 @@ Newest entries first.
 
 ## 2026-12-16
 
+### Changed — Social Posts row menu, dashboard counts
+
+- Social Posts ⋯ menu (table and board) now has View, then a divider, then Delete in red. Rows still open on click.
+- Fixed: the table ⋯ menu was clipped by its cell and never visible; it now closes on outside click or Escape.
+- Dashboard overview numbers count up once when loaded (off under reduced motion).
+
 ### Changed — `docs/DESIGN_TOKENS.md`
 
 - Documented the four shared transitions: menu growth, segmented pill glide, loading-to-content fade, busy button label.

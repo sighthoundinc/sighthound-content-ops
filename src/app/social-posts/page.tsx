@@ -553,6 +553,19 @@ function SocialPostCard({
           >
             <button
               type="button"
+              role="menuitem"
+              onClick={(event) => {
+                event.stopPropagation();
+                setIsMenuOpen(false);
+                onOpen();
+              }}
+              className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-blurple-50"
+            >
+              View
+            </button>
+            <div role="separator" className="my-1 border-t border-[color:var(--sh-gray-200)]" />
+            <button
+              type="button"
               disabled={isDeleting || post.status === "published"}
               onClick={handleDelete}
               title={post.status === "published" ? "Published posts cannot be deleted" : ""}
@@ -2277,13 +2290,37 @@ function SocialPostsPageContent() {
     setIsCommentSaving(false);
   };
 
-  const openPostPanel = (postId: string) => {
+  const openPostPanel = useCallback((postId: string) => {
     setActivePostId(postId);
     setPanelError(null);
-  };
+  }, []);
 
   const [isDeletingPost, setIsDeletingPost] = useState(false);
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
+  const [rowMenuAnchor, setRowMenuAnchor] = useState<{ top: number; right: number } | null>(null);
+  const rowMenuButtonRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!openRowMenuId) return;
+    const close = () => setOpenRowMenuId(null);
+    const place = () => {
+      const rect = rowMenuButtonRef.current?.getBoundingClientRect();
+      if (rect) setRowMenuAnchor({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    // Menu buttons stop propagation, so any click that reaches the document is outside.
+    document.addEventListener("click", close);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      document.removeEventListener("click", close);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [openRowMenuId]);
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(new Set());
   const [pendingDeleteRequest, setPendingDeleteRequest] = useState<PendingDeleteRequest | null>(
     null
@@ -2611,6 +2648,9 @@ function SocialPostsPageContent() {
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation();
+                  rowMenuButtonRef.current = event.currentTarget;
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  setRowMenuAnchor({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
                   setOpenRowMenuId(isOpen ? null : post.id);
                 }}
                 className="inline-flex items-center justify-center rounded px-2 py-1 text-navy-500 transition-colors hover:bg-blurple-50 hover:text-ink focus-visible:outline-none focus-visible:shadow-brand-focus"
@@ -2620,11 +2660,25 @@ function SocialPostsPageContent() {
               </button>
               {isOpen ? (
                 <div
-                  className="menu-pop absolute right-0 top-full z-20 mt-1 w-36 rounded-md border border-[color:var(--sh-gray-200)] bg-white py-1 shadow-brand-md"
+                  // Fixed, because the table cell clips overflow.
+                  className="menu-pop fixed z-20 w-36 rounded-md border border-[color:var(--sh-gray-200)] bg-white py-1 shadow-brand-md"
+                  style={rowMenuAnchor ?? undefined}
                   onClick={(event) => {
                     event.stopPropagation();
                   }}
                 >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenRowMenuId(null);
+                      openPostPanel(post.id);
+                    }}
+                    className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-blurple-50"
+                  >
+                    View
+                  </button>
+                  <div role="separator" className="my-1 border-t border-[color:var(--sh-gray-200)]" />
                   <button
                     type="button"
                     disabled={!canDelete}
@@ -2643,7 +2697,7 @@ function SocialPostsPageContent() {
         },
       },
     ],
-    [handleDeletePost, isAdmin, isDeletingPost, openRowMenuId, user?.id, viewOnly]
+    [handleDeletePost, isAdmin, isDeletingPost, openPostPanel, openRowMenuId, rowMenuAnchor, user?.id, viewOnly]
   );
 
   const listTableColumns = useMemo(

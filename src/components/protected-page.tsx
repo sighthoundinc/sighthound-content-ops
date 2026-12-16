@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { MOTION_DURATION, MOTION_EASING, prefersReducedMotion } from "@/lib/motion";
 import { hasRole } from "@/lib/roles";
 
 import { useAuth } from "@/providers/auth-provider";
@@ -21,6 +22,20 @@ export function ProtectedPage({
   const hasRequiredPermissions =
     !requiredPermissions?.length ||
     requiredPermissions.every((permissionKey) => hasPermission(permissionKey));
+
+  // Full page load: fade the page in when it replaces the shell skeleton below.
+  // Skeletons inside the page are handled by useSkeletonHandoff in AppShell.
+  const isResolving = loading || !session;
+  const wasResolvingRef = useRef(isResolving);
+  useLayoutEffect(() => {
+    if (wasResolvingRef.current && !isResolving && !prefersReducedMotion()) {
+      document.getElementById("main-content")?.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: MOTION_DURATION.base,
+        easing: MOTION_EASING.out,
+      });
+    }
+    wasResolvingRef.current = isResolving;
+  }, [isResolving]);
 
   useEffect(() => {
     if (!loading && !session) {
@@ -43,7 +58,7 @@ export function ProtectedPage({
     }
   }, [allowedRoles, hasRequiredPermissions, loading, profile, router, session]);
 
-  if (loading || !session) {
+  if (isResolving) {
     // Shell-shaped skeleton: the page keeps its frame while the session
     // resolves, instead of flashing a bare "Loading…" line.
     return (

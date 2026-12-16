@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { Button } from "@/components/button";
+import { BusyLabel, Button } from "@/components/button";
 import { getApiErrorMessage, isApiFailure, parseApiResponseJson } from "@/lib/api-response";
 import { isSlackAlertEnabled, SLACK_ALERTS, type SlackSettings } from "@/lib/slack-events";
 import { useAlerts } from "@/providers/alerts-provider";
@@ -121,7 +121,7 @@ export function SlackAlertsForm() {
       </div>
       <div className="mt-4 flex justify-end">
         <Button variant="primary" size="md" onClick={() => void save()} disabled={isSaving}>
-          {isSaving ? "Saving..." : "Save Slack Alerts"}
+          <BusyLabel busy={isSaving} busyText="Saving...">Save Slack Alerts</BusyLabel>
         </Button>
       </div>
     </section>

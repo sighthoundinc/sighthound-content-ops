@@ -6,7 +6,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { AppShell } from "@/components/app-shell";
-import { Button } from "@/components/button";
+import { BusyLabel, Button } from "@/components/button";
 import { ConfirmationModal } from "@/components/confirmation-modal";
 import { LoadErrorState } from "@/components/load-error-state";
 import { DataPageHeader } from "@/components/data-page";
@@ -636,7 +636,7 @@ export default function IdeasPage() {
                             void handleDeleteIdea(idea);
                           }}
                         >
-                          {deletingIdeaId === idea.id ? "Deleting…" : "Delete"}
+                          <BusyLabel busy={deletingIdeaId === idea.id} busyText="Deleting…">Delete</BusyLabel>
                         </Button>
                       ) : null}
                     </div>
@@ -838,7 +838,7 @@ export default function IdeasPage() {
                     size="md"
                     disabled={isSubmitting}
                   >
-                    {isSubmitting ? "Creating..." : "Create Idea"}
+                    <BusyLabel busy={isSubmitting} busyText="Creating...">Create Idea</BusyLabel>
                   </Button>
                   <Button
                     type="button"
@@ -954,7 +954,7 @@ export default function IdeasPage() {
                     size="md"
                     disabled={isSubmitting}
                   >
-                    {isSubmitting ? "Saving..." : "Save Changes"}
+                    <BusyLabel busy={isSubmitting} busyText="Saving...">Save Changes</BusyLabel>
                   </Button>
                   <Button
                     type="button"

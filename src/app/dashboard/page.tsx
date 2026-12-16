@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 
 import { AppShell } from "@/components/app-shell";
-import { Button, buttonClass } from "@/components/button";
+import { BusyLabel, Button, buttonClass } from "@/components/button";
 import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
 
 // Inline relative-time formatter. Avoids pulling date-fns into the initial
@@ -122,8 +122,8 @@ import {
   canTransitionWriterStatus,
 } from "@/lib/permissions";
 import { createUiPermissionContract } from "@/lib/permissions/uiPermissions";
+import { SegmentedControl } from "@/components/segmented-control";
 import {
-  SEGMENTED_CONTROL_CLASS,
   segmentedControlItemClass,
 } from "@/lib/segmented-control";
 import {
@@ -4118,7 +4118,7 @@ export default function DashboardPage() {
                     <summary className={buttonClass({ variant: "primary", size: "md", className: "cursor-pointer list-none" })}>
                       Add Content
                     </summary>
-                    <div className="absolute right-0 z-30 mt-1 w-48 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-1 shadow-brand-md">
+                    <div className="menu-pop absolute right-0 z-30 mt-1 w-48 max-sm:left-0 max-sm:right-auto rounded-md border border-[color:var(--sh-gray-200)] bg-white p-1 shadow-brand-md">
                       {canCreateBlog ? (
                         <>
                           <button
@@ -4714,7 +4714,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
                 {isEditColumnsOpen ? (
-                  <div className="absolute right-0 z-30 mt-2 w-full max-w-2xl rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-3 shadow-brand-md">
+                  <div className="menu-pop absolute right-0 z-30 mt-2 w-full max-w-2xl rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-3 shadow-brand-md">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-semibold uppercase tracking-wide text-navy-500">
                         Column View
@@ -4734,7 +4734,7 @@ export default function DashboardPage() {
                               size={12}
                               className="text-navy-500" />
                           </summary>
-                          <div className="absolute right-0 z-40 mt-1 w-56 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-1 shadow-brand-md">
+                          <div className="menu-pop absolute right-0 z-40 mt-1 w-56 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-1 shadow-brand-md">
                             {sortedSavedViews.length === 0 ? (
                               <p className="px-3 py-2 text-xs text-navy-500">No saved views yet.</p>
                             ) : (
@@ -4773,7 +4773,7 @@ export default function DashboardPage() {
                     <div className="mt-2 space-y-3">
                       <div className="flex items-center justify-between rounded border border-[color:var(--sh-gray-200)] bg-[color:var(--sh-gray)] px-2 py-1.5">
                         <span className="text-xs font-medium text-navy-500">Density</span>
-                        <div className={`${SEGMENTED_CONTROL_CLASS} text-xs`}>
+                        <SegmentedControl className="text-xs">
                           <button
                             type="button"
                             className={segmentedControlItemClass({
@@ -4798,7 +4798,7 @@ export default function DashboardPage() {
                           >
                             Comfortable
                           </button>
-                        </div>
+                        </SegmentedControl>
                       </div>
                       <p className="text-xs text-navy-500">Drag columns to reorder, or use checkboxes to show/hide</p>
                       <ColumnEditor
@@ -5263,7 +5263,7 @@ export default function DashboardPage() {
                             void handlePanelAddComment();
                           }}
                         >
-                          {isPanelCommentSaving ? "Adding..." : "Add Comment"}
+                          <BusyLabel busy={isPanelCommentSaving} busyText="Adding...">Add Comment</BusyLabel>
                         </button>
                       </div>
                     </>

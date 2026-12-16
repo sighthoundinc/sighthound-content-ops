@@ -1,7 +1,7 @@
 "use client";
 
 import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard";
-import { buttonClass } from "@/components/button";
+import { BusyLabel, buttonClass } from "@/components/button";
 import { FormEvent, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -594,7 +594,7 @@ function NewBlogPageContent() {
                 disabled={isSubmitting}
                 className={buttonClass({ variant: "primary", size: "md" })}
               >
-                {isSubmitting ? "Creating..." : "Create Blog"}
+                <BusyLabel busy={isSubmitting} busyText="Creating...">Create Blog</BusyLabel>
               </button>
               <button
                 type="button"

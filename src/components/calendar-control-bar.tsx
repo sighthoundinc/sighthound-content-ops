@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/button";
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from "@/lib/icons";
+import { SegmentedControl } from "@/components/segmented-control";
 import {
-  SEGMENTED_CONTROL_CLASS,
   segmentedControlItemClass,
 } from "@/lib/segmented-control";
 import { cn } from "@/lib/utils";
@@ -180,7 +180,7 @@ export function CalendarControlBar({
             <span>{monthPickerLabel}</span>
           </button>
           {isMonthPopoverOpen ? (
-            <div className="absolute right-0 top-full z-30 mt-2 w-60 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-3 shadow-brand-md">
+            <div className="menu-pop absolute right-0 top-full z-30 mt-2 w-60 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-3 shadow-brand-md">
               <div className="mb-2 flex items-center justify-between">
                 <button
                   type="button"
@@ -239,7 +239,7 @@ export function CalendarControlBar({
           </span>
         ) : null}
         {controlsBeforeMode}
-        <div className={`${SEGMENTED_CONTROL_CLASS} text-sm`}>
+        <SegmentedControl className="text-sm">
           <button
             type="button"
             className={segmentedControlItemClass({ isActive: mode === "month" })}
@@ -258,7 +258,7 @@ export function CalendarControlBar({
           >
             Week
           </button>
-        </div>
+        </SegmentedControl>
       </div>
     </section>
   );

@@ -4,7 +4,7 @@ import { DialogFocusScope } from "@/components/dialog-focus-scope";
 import * as XLSX from "xlsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Button } from "@/components/button";
+import { BusyLabel, Button } from "@/components/button";
 import {
   NameResolutionModal,
   type NameResolutionState,
@@ -1202,7 +1202,7 @@ export function BlogImportModal({
                       !session
                     }
                   >
-                    {isImporting ? "Importing..." : `Import ${selectedValidCount} Blogs`}
+                    <BusyLabel busy={isImporting} busyText="Importing...">{`Import ${selectedValidCount} Blogs`}</BusyLabel>
                   </Button>
                 </>
               )}

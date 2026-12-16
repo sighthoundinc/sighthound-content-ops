@@ -14,8 +14,8 @@ import {
   TableResultsSummary,
   TableRowLimitSelect,
 } from "@/components/table-controls";
+import { SegmentedControl } from "@/components/segmented-control";
 import {
-  SEGMENTED_CONTROL_CLASS,
   segmentedControlItemClass,
 } from "@/lib/segmented-control";
 import { cn } from "@/lib/utils";
@@ -150,7 +150,7 @@ export function OperationalTableDropdown({
       </summary>
       <div
         className={cn(
-          "absolute right-0 z-30 mt-1 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-1 shadow-brand-sm",
+          "menu-pop absolute right-0 z-30 mt-1 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-1 shadow-brand-sm",
           widthClassName,
           menuClassName
         )}
@@ -260,7 +260,7 @@ export function OperationalTableCustomizeMenu({
         <span className="text-xs font-semibold uppercase tracking-wide text-navy-500">
           Density
         </span>
-        <div className={`${SEGMENTED_CONTROL_CLASS} text-xs`}>
+        <SegmentedControl className="text-xs">
           <button
             type="button"
             className={segmentedControlItemClass({
@@ -285,7 +285,7 @@ export function OperationalTableCustomizeMenu({
           >
             Comfortable
           </button>
-        </div>
+        </SegmentedControl>
       </div>
       <div className="mt-3 space-y-3">
         {groups.map((group, groupIndex) => (

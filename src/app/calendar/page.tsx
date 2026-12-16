@@ -52,6 +52,7 @@ import {
   createUiPermissionContract,
 } from "@/lib/permissions/uiPermissions";
 import { getDateKeyInTimezone, getWeekdayLabels, normalizeWeekStart } from "@/lib/calendar";
+import { SegmentedControl } from "@/components/segmented-control";
 import {
   SEGMENTED_CONTROL_CLASS,
   segmentedControlItemClass,
@@ -1614,7 +1615,7 @@ export default function CalendarPage() {
               </div>
 
               {/* Mode toggle (right) */}
-              <div className={`${SEGMENTED_CONTROL_CLASS} text-xs`}>
+              <SegmentedControl className="text-xs">
                 <button
                   type="button"
                   className={segmentedControlItemClass({ isActive: mode === "month" })}
@@ -1637,7 +1638,7 @@ export default function CalendarPage() {
                 >
                   Stream
                 </button>
-              </div>
+              </SegmentedControl>
             </div>
 
             {/* Row 2: Core filter controls */}

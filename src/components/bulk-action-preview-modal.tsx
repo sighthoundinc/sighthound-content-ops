@@ -1,5 +1,5 @@
 import { DialogFocusScope } from "@/components/dialog-focus-scope";
-import { buttonClass } from "@/components/button";
+import { BusyLabel, buttonClass } from "@/components/button";
 import type { BlogRecord } from "@/lib/types";
 
 export interface BulkActionPreviewModalProps {
@@ -79,7 +79,7 @@ export function BulkActionPreviewModal({
             className={buttonClass({ variant: "primary", size: "md", className: "flex-1" })}
             onClick={onConfirm}
           >
-            {isLoading ? "Applying..." : "Confirm Changes"}
+            <BusyLabel busy={isLoading} busyText="Applying...">Confirm Changes</BusyLabel>
           </button>
         </div>
       </div>

@@ -4,6 +4,12 @@ Tracks changes to authoritative documentation under `docs/` and repo-root docs. 
 
 Newest entries first.
 
+## 2026-12-16
+
+### Changed — `docs/DESIGN_TOKENS.md`
+
+- Documented the four shared transitions: menu growth, segmented pill glide, loading-to-content fade, busy button label.
+
 ## 2026-12-09 (walkthrough fixes)
 
 ### Changed — `HOW_TO_USE_APP.md`, `/resources`

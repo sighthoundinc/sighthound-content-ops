@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
+import { BusyLabel } from "@/components/button";
 import { DataPageBreadcrumb, DataPageHeader } from "@/components/data-page";
 import { ProtectedPage } from "@/components/protected-page";
 import {
@@ -300,7 +301,7 @@ export default function PermissionsSettingsPage() {
                   void resetRolePermissions();
                 }}
               >
-                {isResetting ? "Restoring..." : `Restore ${selectedRole} defaults`}
+                <BusyLabel busy={isResetting} busyText="Restoring...">{`Restore ${selectedRole} defaults`}</BusyLabel>
               </button>
             </div>
 

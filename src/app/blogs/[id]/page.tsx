@@ -6,7 +6,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 
 import { AppShell } from "@/components/app-shell";
-import { Button } from "@/components/button";
+import { BusyLabel, Button } from "@/components/button";
 import { ConfirmationModal } from "@/components/confirmation-modal";
 import { DataPageBreadcrumb, DataPageHeader } from "@/components/data-page";
 import { SlackMuteButton } from "@/components/slack-mute-button";
@@ -1917,7 +1917,7 @@ export default function BlogDetailPage() {
                     !canCreateComments
                   }
                 >
-                  {isCommentSaving ? "Adding…" : "Add Comment"}
+                  <BusyLabel busy={isCommentSaving} busyText="Adding…">Add Comment</BusyLabel>
                 </Button>
               </div>
             </form>

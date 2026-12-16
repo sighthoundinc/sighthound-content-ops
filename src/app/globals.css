@@ -405,6 +405,32 @@ main :where(h1, h2, h3, h4, h5, p, li, a, label):not(:where(table *)) {
   animation: skeleton-shimmer 1.2s ease-in-out infinite;
 }
 
+/* Dropdown menus grow from the corner nearest the button that opened them.
+   Right-aligned menus use the default origin; others set an `origin-*` utility. */
+@layer components {
+  .menu-pop {
+    transform-origin: top right;
+    animation: menu-pop-in var(--motion-duration-base) var(--motion-easing-out);
+  }
+
+  /* Browsers skip style updates inside a closed <details>, so a menu's own
+     animation plays only the first time. Animate the content slot instead. */
+  details > .menu-pop {
+    animation: none;
+  }
+  details[open]:has(> .menu-pop)::details-content {
+    transform-origin: top right;
+    animation: menu-pop-in var(--motion-duration-base) var(--motion-easing-out);
+  }
+}
+
+@keyframes menu-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
 @keyframes detail-drawer-overlay-in {
   from {
     opacity: 0;

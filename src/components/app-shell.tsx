@@ -35,6 +35,7 @@ import { SidebarToggle } from "@/components/sidebar-toggle";
 import { SidebarVersionFooter } from "@/components/sidebar-version-footer";
 import { OnboardingTour } from "@/components/onboarding-tour";
 import { useDensityPreference } from "@/hooks/useDensityPreference";
+import { useSkeletonHandoff } from "@/hooks/useSkeletonHandoff";
 import { groupNotifications } from "@/lib/notification-grouping";
 
 type NavItem = { href: string; label: string; icon: AppIconName };
@@ -150,6 +151,8 @@ export function AppShell({
   const notificationPanelRef = useRef<HTMLDivElement | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  useSkeletonHandoff(mainRef);
   const sidebarToggleRef = useRef<HTMLButtonElement | null>(null);
   const sidebarNavScrollRef = useRef<HTMLDivElement | null>(null);
   const quickCreateItemRefs = useRef<Array<HTMLAnchorElement | null>>([]);
@@ -789,7 +792,7 @@ export function AppShell({
               {isNotificationPanelOpen ? (
                 <div
                   id="header-notifications-menu"
-                  className="absolute right-0 z-40 mt-2 w-[320px] rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-3 shadow-brand-md"
+                  className="menu-pop absolute right-0 z-40 mt-2 w-[320px] rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-3 shadow-brand-md"
                   role="menu"
                   aria-label="Notifications menu"
                 >
@@ -945,7 +948,7 @@ export function AppShell({
               {isProfileMenuOpen ? (
                 <div
                   id="header-profile-menu"
-                  className="absolute right-0 z-40 mt-2 w-52 rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-2 shadow-brand-md"
+                  className="menu-pop absolute right-0 z-40 mt-2 w-52 rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-2 shadow-brand-md"
                   role="menu"
                   aria-label="Profile menu"
                 >
@@ -1218,7 +1221,7 @@ export function AppShell({
         </aside>
         <div className="min-w-0 flex-1">
           <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
-            <main id="main-content" tabIndex={-1} className="min-w-0 focus:outline-none">
+            <main ref={mainRef} id="main-content" tabIndex={-1} className="min-w-0 focus:outline-none">
               {children}
             </main>
           </div>

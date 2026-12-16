@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/providers/auth-provider";
 import { useAlerts } from "@/providers/alerts-provider";
-import { Button } from "@/components/button";
+import { BusyLabel, Button } from "@/components/button";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { UserNotificationPreferences } from "@/lib/notification-helpers";
 import { invalidateUserPreferencesCache } from "@/lib/notification-preferences-cache";
@@ -297,7 +297,7 @@ export function NotificationPreferencesForm({
           onClick={handleSave}
           disabled={!hasChanges || isSaving}
         >
-          {isSaving ? "Saving..." : "Save Preferences"}
+          <BusyLabel busy={isSaving} busyText="Saving...">Save Preferences</BusyLabel>
         </Button>
       </div>
     </section>

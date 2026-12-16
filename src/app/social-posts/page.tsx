@@ -33,7 +33,7 @@ import {
 } from "date-fns";
 
 import { AppShell } from "@/components/app-shell";
-import { Button, buttonClass } from "@/components/button";
+import { BusyLabel, Button, buttonClass } from "@/components/button";
 import { CalendarControlBar } from "@/components/calendar-control-bar";
 import { MarkdownComment } from "@/components/markdown-comment";
 import { CalendarGridSurface, CalendarWeekdayHeaderRow } from "@/components/calendar-shell";
@@ -94,8 +94,8 @@ import {
   getWeekdayLabels,
   normalizeWeekStart,
 } from "@/lib/calendar";
+import { SegmentedControl } from "@/components/segmented-control";
 import {
-  SEGMENTED_CONTROL_CLASS,
   segmentedControlItemClass,
 } from "@/lib/segmented-control";
 import { MoreIcon } from "@/lib/icons";
@@ -546,7 +546,7 @@ function SocialPostCard({
         </button>
         {isMenuOpen ? (
           <div
-            className="absolute right-0 top-full z-20 mt-1 w-36 rounded-md border border-[color:var(--sh-gray-200)] bg-white py-1 shadow-brand-md"
+            className="menu-pop absolute right-0 top-full z-20 mt-1 w-36 rounded-md border border-[color:var(--sh-gray-200)] bg-white py-1 shadow-brand-md"
             onClick={(event) => {
               event.stopPropagation();
             }}
@@ -2620,7 +2620,7 @@ function SocialPostsPageContent() {
               </button>
               {isOpen ? (
                 <div
-                  className="absolute right-0 top-full z-20 mt-1 w-36 rounded-md border border-[color:var(--sh-gray-200)] bg-white py-1 shadow-brand-md"
+                  className="menu-pop absolute right-0 top-full z-20 mt-1 w-36 rounded-md border border-[color:var(--sh-gray-200)] bg-white py-1 shadow-brand-md"
                   onClick={(event) => {
                     event.stopPropagation();
                   }}
@@ -2833,7 +2833,7 @@ function SocialPostsPageContent() {
                     New Social Post
                   </Button>
                 )}
-                <div className={SEGMENTED_CONTROL_CLASS}>
+                <SegmentedControl>
                   {(["board", "list", "calendar"] as SocialPostsView[]).map((mode) => (
                     <button
                       key={mode}
@@ -2846,7 +2846,7 @@ function SocialPostsPageContent() {
                       {toTitleCase(mode)}
                     </button>
                   ))}
-                </div>
+                </SegmentedControl>
               </div>
             }
           />
@@ -3042,7 +3042,7 @@ function SocialPostsPageContent() {
                           onClick={() => void handleBulkDelete()}
                           disabled={isDeletingPost}
                         >
-                          {isDeletingPost ? "Deleting..." : "Delete Selected"}
+                          <BusyLabel busy={isDeletingPost} busyText="Deleting...">Delete Selected</BusyLabel>
                         </Button>
                         <Button
                           type="button"
@@ -3273,7 +3273,7 @@ function SocialPostsPageContent() {
                       void handleDeletePost();
                     }}
                   >
-                    {isDeletingPost ? "Deleting…" : "Delete"}
+                    <BusyLabel busy={isDeletingPost} busyText="Deleting…">Delete</BusyLabel>
                   </Button>
                   <Button
                     type="button"
@@ -3573,7 +3573,7 @@ function SocialPostsPageContent() {
                       void handleSavePostDetails();
                     }}
                   >
-                    {isPanelSaving ? "Saving..." : "Save Changes"}
+                    <BusyLabel busy={isPanelSaving} busyText="Saving...">Save Changes</BusyLabel>
                   </button>
                 </div>
               </section>
@@ -3636,7 +3636,7 @@ function SocialPostsPageContent() {
                       disabled={isCommentSaving}
                       className={buttonClass({ variant: "primary", size: "md" })}
                     >
-                      {isCommentSaving ? "Adding..." : "Add Comment"}
+                      <BusyLabel busy={isCommentSaving} busyText="Adding...">Add Comment</BusyLabel>
                     </button>
                   </div>
                 </form>
@@ -3700,7 +3700,7 @@ function SocialPostsPageContent() {
                         void handleSaveLinks();
                       }}
                     >
-                      {isLinksSaving ? "Saving..." : "Save Links"}
+                      <BusyLabel busy={isLinksSaving} busyText="Saving...">Save Links</BusyLabel>
                     </button>
                   </div>
                 </section>
@@ -4212,7 +4212,7 @@ function SocialPostsPageContent() {
                     disabled={isCreating}
                     className={buttonClass({ variant: "primary", size: "md" })}
                   >
-                    {isCreating ? "Creating..." : "Create Social Post"}
+                    <BusyLabel busy={isCreating} busyText="Creating...">Create Social Post</BusyLabel>
                   </button>
                   <button
                     type="button"

@@ -8,7 +8,7 @@ import { formatDistanceToNow } from "date-fns";
 
 import { AppShell } from "@/components/app-shell";
 import { AssociatedBlogContextCard } from "@/components/associated-blog-context-card";
-import { Button } from "@/components/button";
+import { BusyLabel, Button } from "@/components/button";
 import { ConfirmationModal } from "@/components/confirmation-modal";
 import { DataPageBreadcrumb, DataPageHeader } from "@/components/data-page";
 import { SlackMuteButton } from "@/components/slack-mute-button";
@@ -1990,7 +1990,7 @@ export default function SocialPostEditorPage() {
                     setIsDeleteModalOpen(true);
                   }}
                 >
-                  {isDeletingPost ? "Deleting…" : "Delete"}
+                  <BusyLabel busy={isDeletingPost} busyText="Deleting…">Delete</BusyLabel>
                 </Button>
               </div>
             }
@@ -2029,7 +2029,7 @@ export default function SocialPostEditorPage() {
                     void handleFinalAction();
                   }}
                 >
-                  {isSaving ? "Saving…" : finalAction.label}
+                  <BusyLabel busy={isSaving} busyText="Saving…">{finalAction.label}</BusyLabel>
                 </Button>
               </div>
             </div>
@@ -2557,7 +2557,7 @@ export default function SocialPostEditorPage() {
                         disabled={isAssignmentSaving}
                         onClick={() => void saveAssignments()}
                       >
-                        {isAssignmentSaving ? "Saving..." : "Save"}
+                        <BusyLabel busy={isAssignmentSaving} busyText="Saving...">Save</BusyLabel>
                       </Button>
                       <Button
                         variant="secondary"
@@ -2771,7 +2771,7 @@ export default function SocialPostEditorPage() {
                       <summary className="list-none cursor-pointer rounded-md border border-[color:var(--sh-gray-200)] bg-white px-3 py-2 text-sm font-medium text-navy-500 hover:bg-blurple-50">
                         Copy
                       </summary>
-                      <div className="absolute right-0 z-10 mt-2 w-56 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-1 shadow-brand-md">
+                      <div className="menu-pop absolute right-0 z-10 mt-2 w-56 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-1 shadow-brand-md">
                         <button
                           type="button"
                           className="block w-full rounded px-3 py-2 text-left text-sm text-navy-500 hover:bg-blurple-50"
@@ -2902,7 +2902,7 @@ export default function SocialPostEditorPage() {
                         void handleAddComment();
                       }}
                     >
-                      {isCommentSaving ? "Adding…" : "Add Comment"}
+                      <BusyLabel busy={isCommentSaving} busyText="Adding…">Add Comment</BusyLabel>
                     </Button>
                   </div>
                 </div>
@@ -3016,7 +3016,7 @@ export default function SocialPostEditorPage() {
                       void handleSaveLiveLinks();
                     }}
                   >
-                    {isLiveLinksSaving ? "Saving Links…" : "Save Links"}
+                    <BusyLabel busy={isLiveLinksSaving} busyText="Saving Links…">Save Links</BusyLabel>
                   </Button>
                 </div>
               </section>
@@ -3190,7 +3190,7 @@ export default function SocialPostEditorPage() {
                       void handleFinalAction();
                     }}
                   >
-                    {isSaving ? "Saving…" : finalAction.label}
+                    <BusyLabel busy={isSaving} busyText="Saving…">{finalAction.label}</BusyLabel>
                   </Button>
                   {!canActOnCurrentStatus ? (
                     <p className="text-xs text-amber-700">{ASSIGNED_USER_HELPER_TEXT}</p>

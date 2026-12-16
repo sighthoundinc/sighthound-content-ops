@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Button } from "@/components/button";
+import { BusyLabel, Button } from "@/components/button";
 import { DialogFocusScope } from "@/components/dialog-focus-scope";
 import { InfoIcon, WarningIcon } from "@/lib/icons";
 
@@ -94,7 +94,7 @@ export function ConfirmationModal({
             onClick={onConfirm}
             disabled={isConfirming || confirmDisabled}
           >
-            {isConfirming ? "Working..." : confirmLabel}
+            <BusyLabel busy={isConfirming} busyText="Working...">{confirmLabel}</BusyLabel>
           </Button>
         </div>
       </div>

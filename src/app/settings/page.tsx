@@ -1,7 +1,7 @@
 "use client";
 
 import { DialogFocusScope } from "@/components/dialog-focus-scope";
-import { buttonClass } from "@/components/button";
+import { BusyLabel, buttonClass } from "@/components/button";
 import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -1458,9 +1458,7 @@ function SettingsPageContent() {
                             void restoreAdminFromQuickView();
                           }}
                         >
-                          {isRestoringAdminFromQuickView
-                            ? "Returning..."
-                            : "Return to Admin"}
+                          <BusyLabel busy={isRestoringAdminFromQuickView} busyText="Returning...">Return to Admin</BusyLabel>
                         </button>
                       </div>
                     </div>
@@ -1493,7 +1491,7 @@ function SettingsPageContent() {
                           disabled={isSwitchingQuickViewUser}
                           className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {isSwitchingQuickViewUser ? "Switching..." : "Start Quick View"}
+                          <BusyLabel busy={isSwitchingQuickViewUser} busyText="Switching...">Start Quick View</BusyLabel>
                         </button>
                       </div>
                     </form>
@@ -1576,7 +1574,7 @@ function SettingsPageContent() {
                           disabled={isCreatingUser}
                           className={buttonClass({ variant: "primary", size: "md" })}
                         >
-                          {isCreatingUser ? "Creating..." : "Create User"}
+                          <BusyLabel busy={isCreatingUser} busyText="Creating...">Create User</BusyLabel>
                         </button>
                       </div>
                       </form>
@@ -1664,7 +1662,7 @@ function SettingsPageContent() {
                           disabled={isReassigningAssignments}
                           className={buttonClass({ variant: "primary", size: "md" })}
                         >
-                          {isReassigningAssignments ? "Reassigning..." : "Reassign Assignments"}
+                          <BusyLabel busy={isReassigningAssignments} busyText="Reassigning...">Reassign Assignments</BusyLabel>
                         </button>
                       </div>
                       </form>
@@ -2045,7 +2043,7 @@ function SettingsPageContent() {
                           void saveEditedUserFromModal();
                         }}
                       >
-                        {isSavingEditedUser ? "Saving..." : "Save"}
+                        <BusyLabel busy={isSavingEditedUser} busyText="Saving...">Save</BusyLabel>
                       </button>
                     </div>
                   </div>
@@ -2129,7 +2127,7 @@ function SettingsPageContent() {
                           void resetUserPassword();
                         }}
                       >
-                        {isResettingPassword ? "Setting..." : "Set Password"}
+                        <BusyLabel busy={isResettingPassword} busyText="Setting...">Set Password</BusyLabel>
                       </button>
                     </div>
                   </div>
@@ -2225,9 +2223,7 @@ function SettingsPageContent() {
                           void deleteInactiveUsers();
                         }}
                       >
-                        {isDeletingInactiveUsers
-                          ? "Deleting..."
-                          : "Delete Inactive Users"}
+                        <BusyLabel busy={isDeletingInactiveUsers} busyText="Deleting...">Delete Inactive Users</BusyLabel>
                       </button>
                     </div>
                   </div>
@@ -2340,7 +2336,7 @@ function SettingsPageContent() {
                           void wipeAppClean();
                         }}
                       >
-                        {isWipingAppClean ? "Working..." : "Wipe app clean"}
+                        <BusyLabel busy={isWipingAppClean} busyText="Working...">Wipe app clean</BusyLabel>
                       </button>
                     </div>
                   </div>

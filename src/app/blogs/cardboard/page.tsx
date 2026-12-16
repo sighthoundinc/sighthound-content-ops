@@ -7,7 +7,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { formatDistanceToNow } from "date-fns";
 
 import { AppShell } from "@/components/app-shell";
-import { Button, buttonClass } from "@/components/button";
+import { BusyLabel, Button, buttonClass } from "@/components/button";
 import { ExternalLink } from "@/components/external-link";
 import { PublisherStatusBadge, WriterStatusBadge } from "@/components/status-badge";
 import {
@@ -926,7 +926,7 @@ export default function BlogCardBoardPage() {
                                   variant="primary"
                                   size="xs"
                                 >
-                                  {isCreatingIdea ? "Creating…" : "Create"}
+                                  <BusyLabel busy={isCreatingIdea} busyText="Creating…">Create</BusyLabel>
                                 </Button>
                               </div>
                             </form>

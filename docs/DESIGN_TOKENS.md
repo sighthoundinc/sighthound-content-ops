@@ -38,6 +38,12 @@ Timing and easing tokens (mirror `src/lib/motion.ts`):
 | `--motion-easing-in` | cubic-bezier | Exiting motion |
 | `--motion-easing-in-out` | cubic-bezier | Symmetric motion (rare) |
 All duration tokens collapse to `0ms` under `prefers-reduced-motion: reduce`.
+
+Shared transitions (reuse these, do not write per-page versions):
+- **Menus**: add `menu-pop` to the dropdown panel. It grows from the top-right corner; add an `origin-*` utility when the menu is not right-aligned.
+- **Segmented controls**: wrap single-choice items in `<SegmentedControl>` so the active pill glides. Multi-select toggles keep `SEGMENTED_CONTROL_CLASS`.
+- **Loading to content**: automatic inside the app shell. Content that replaces a `.skeleton` fades in; cached content does not.
+- **Busy buttons**: `<BusyLabel busy busyText>` shows a spinner and keeps the button width.
 ## Typography
 Typography tokens remain authoritative in `src/lib/typography.ts` and `docs/TYPOGRAPHY_SYSTEM.md`. This document does not re-specify them.
 ## Rules

@@ -4,8 +4,9 @@
 // components (e.g. src/app/page.tsx) call `buttonClass(...)` directly.
 // Client components still import from `@/components/button` unchanged.
 
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 
+import { LoadingIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 
 /**
@@ -83,6 +84,40 @@ export function Button({
   size?: ButtonSize;
 }) {
   return <button type={type} className={buttonClass({ variant, size, className })} {...props} />;
+}
+
+/**
+ * Button label that swaps to a spinner plus `busyText` while work is running.
+ * Both labels share one grid cell, so the button keeps the same width.
+ */
+export function BusyLabel({
+  busy,
+  busyText,
+  children,
+}: {
+  busy: boolean;
+  busyText: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className="inline-grid items-center justify-items-center">
+      <span className={cn("col-start-1 row-start-1", busy && "invisible")}>{children}</span>
+      <span
+        className={cn(
+          "col-start-1 row-start-1 inline-flex items-center gap-1.5",
+          !busy && "invisible"
+        )}
+      >
+        <LoadingIcon
+          aria-hidden="true"
+          className={busy ? "motion-safe:animate-spin" : undefined}
+          boxClassName="h-3.5 w-3.5"
+          size={13}
+        />
+        {busyText}
+      </span>
+    </span>
+  );
 }
 
 /**

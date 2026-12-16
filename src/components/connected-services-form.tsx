@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/providers/auth-provider";
 import { useAlerts } from "@/providers/alerts-provider";
 import { AppIcon } from "@/lib/icons";
-import { Button } from "@/components/button";
+import { BusyLabel, Button } from "@/components/button";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { formatDateInTimezone } from "@/lib/format-date";
 import {
@@ -261,7 +261,7 @@ export function ConnectedServicesForm() {
                   disabled={disconnectingService === service.key}
                   onClick={() => handleDisconnect(service.key)}
                 >
-                  {disconnectingService === service.key ? "Disconnecting…" : "Disconnect"}
+                  <BusyLabel busy={disconnectingService === service.key} busyText="Disconnecting…">Disconnect</BusyLabel>
                 </Button>
               ) : (
                 <Button
@@ -271,7 +271,7 @@ export function ConnectedServicesForm() {
                   disabled={connectingService === service.key}
                   onClick={() => handleConnect(service.key)}
                 >
-                  {connectingService === service.key ? "Connecting…" : "Connect"}
+                  <BusyLabel busy={connectingService === service.key} busyText="Connecting…">Connect</BusyLabel>
                 </Button>
               )}
             </div>

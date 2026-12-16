@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   DATA_PAGE_CONTROL_ACTION_BUTTON_CLASS,
@@ -135,8 +135,28 @@ export function OperationalTableDropdown({
   menuClassName?: string;
   children: ReactNode;
 }) {
+  // Menus line up with their button's right edge. On narrow screens that can
+  // run off either side, so shift the menu just enough to stay on screen.
+  const [shiftLeft, setShiftLeft] = useState<number | null>(null);
   return (
-    <details className="relative">
+    <details
+      className="relative"
+      onToggle={(event) => {
+        const details = event.currentTarget;
+        const menu = details.querySelector<HTMLElement>(":scope > div");
+        if (!details.open || !menu) {
+          return;
+        }
+        const { left, right } = details.getBoundingClientRect();
+        const margin = 8;
+        const width = Math.min(menu.offsetWidth, window.innerWidth - margin * 2);
+        const menuLeft = Math.min(
+          Math.max(right - width, margin),
+          window.innerWidth - margin - width
+        );
+        setShiftLeft(menuLeft === right - width ? null : menuLeft - left);
+      }}
+    >
       <summary
         className={cn(
           DATA_PAGE_CONTROL_ACTION_BUTTON_CLASS,
@@ -150,10 +170,16 @@ export function OperationalTableDropdown({
       </summary>
       <div
         className={cn(
-          "menu-pop absolute right-0 z-30 mt-1 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-1 shadow-brand-sm",
+          "menu-pop absolute z-30 mt-1 rounded-md border border-[color:var(--sh-gray-200)] bg-white p-1 shadow-brand-sm",
+          shiftLeft === null ? "right-0" : "origin-top",
           widthClassName,
           menuClassName
         )}
+        style={
+          shiftLeft === null
+            ? undefined
+            : { left: shiftLeft, maxWidth: "calc(100vw - 1rem)" }
+        }
       >
         {children}
       </div>

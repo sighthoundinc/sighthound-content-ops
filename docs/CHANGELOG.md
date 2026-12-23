@@ -4,6 +4,12 @@ Tracks changes to authoritative documentation under `docs/` and repo-root docs. 
 
 Newest entries first.
 
+## 2026-12-24
+
+### Changed — `AGENTS.md`, `SPECIFICATION.md`, `HOW_TO_USE_APP.md`, `/resources`
+
+- Converting an idea fills the date and product from its text; new `Convert with AI` (`POST /api/ideas/[id]/prefill`) with the text reader as fallback. The New Blog form now honours the day picked on the Calendar.
+
 ## 2026-12-16
 
 ### Changed — Social Posts row menu, dashboard counts

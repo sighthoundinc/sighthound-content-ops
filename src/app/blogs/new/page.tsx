@@ -8,12 +8,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { AppShell } from "@/components/app-shell";
 import { DataPageBreadcrumb, DataPageHeader } from "@/components/data-page";
+import { IdeaPrefillNotice } from "@/components/idea-prefill-notice";
 import { ProtectedPage } from "@/components/protected-page";
 import {
   getApiErrorMessage,
   isApiFailure,
   parseApiResponseJson,
 } from "@/lib/api-response";
+import { fetchIdeaPrefill, passedDateNote, prefillHeadline, readIdea } from "@/lib/idea-prefill";
+import { formatDateOnly } from "@/lib/utils";
 import { createUiPermissionContract } from "@/lib/permissions/uiPermissions";
 import { SITES } from "@/lib/status";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -45,6 +48,7 @@ function NewBlogPageContent() {
   const { hasPermission, session, user } = useAuth();
   const { showError, showWarning } = useAlerts();
   const sourceIdeaId = searchParams.get("ideaId");
+  const isAiConvert = searchParams.get("ai") === "1";
   const requestedScheduledPublishDate = searchParams.get("scheduled_publish_date");
   const [users, setUsers] = useState<ProfileRecord[]>([]);
   const [title, setTitle] = useState("");
@@ -68,6 +72,12 @@ function NewBlogPageContent() {
   const [prefilledIdeaId, setPrefilledIdeaId] = useState<string | null>(null);
   const [refreshOfBlogId, setRefreshOfBlogId] = useState<string | null>(null);
   const [prefillNotice, setPrefillNotice] = useState<string | null>(null);
+  const [ideaNotes, setIdeaNotes] = useState<string[]>([]);
+  const [ideaHeadline, setIdeaHeadline] = useState<string | null>(null);
+  const [isReadingIdea, setIsReadingIdea] = useState(false);
+  const accessToken = session?.access_token ?? null;
+  // The idea is read once; a refreshed session token must not redo it over the user's edits.
+  const loadedIdeaRef = useRef<string | null>(null);
   const [convertedIdeaBlogId, setConvertedIdeaBlogId] = useState<string | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
   const [lastPublisherName, setLastPublisherName] = useState<string | null>(null);
@@ -75,6 +85,7 @@ function NewBlogPageContent() {
     () => createUiPermissionContract(hasPermission),
     [hasPermission]
   );
+  const canCreateBlog = permissionContract.canCreateBlog;
   const canCreateComments = permissionContract.canCreateComment;
   const canManageWriterAssignment = permissionContract.canChangeWriterAssignment;
   const canManagePublisherAssignment = permissionContract.canChangePublisherAssignment;
@@ -107,6 +118,11 @@ function NewBlogPageContent() {
         setConvertedIdeaBlogId(null);
         return;
       }
+      // Wait for the session and permissions: this runs once per idea.
+      if (!accessToken || !canCreateBlog || loadedIdeaRef.current === sourceIdeaId) {
+        return;
+      }
+      loadedIdeaRef.current = sourceIdeaId;
 
       const supabase = getSupabaseBrowserClient();
       const { data: ideaData, error: ideaError } = await supabase
@@ -136,10 +152,7 @@ function NewBlogPageContent() {
       setSite(ideaData.site as BlogSite);
       setInitialComment((previous) => previous || ideaData.description || "");
       setPrefilledIdeaId(ideaData.id);
-      // Carry the idea's plan into the form; both stay editable before saving.
-      if (ideaData.planned_date) {
-        setScheduledPublishDate(ideaData.planned_date);
-      }
+      // Carry the idea's planned writer into the form; it stays editable before saving.
       if (ideaData.planned_writer_id && canManageWriterAssignment) {
         setWriterId(ideaData.planned_writer_id);
       }
@@ -150,19 +163,61 @@ function NewBlogPageContent() {
           : "Idea converted to blog. Continue assigning writer and schedule."
       );
       setConvertedIdeaBlogId(null);
+
+      const today = formatDateForInput(new Date());
+      const stated = readIdea(ideaData, today);
+      // Empty when the idea gives no usable date: today's date would look like
+      // a decision nobody made.
+      // The idea's planned date wins over a date written in its text. A passed
+      // planned date is left empty, like a passed date in the text.
+      const planned = ideaData.planned_date as string | null;
+      const plannedDate = planned && planned >= today ? planned : null;
+      const planNote = plannedDate
+        ? `Scheduled for ${formatDateOnly(plannedDate)}, the idea's planned date.`
+        : planned
+          ? passedDateNote(planned)
+          : null;
+      const statedDate = plannedDate ?? stated.scheduledDate ?? "";
+      setScheduledPublishDate(statedDate);
+      setIdeaNotes(planNote ? [planNote] : stated.dateNote ? [stated.dateNote] : []);
+
+      if (!isAiConvert) {
+        return;
+      }
+      setIsReadingIdea(true);
+      const prefill = await fetchIdeaPrefill(ideaData.id, "blog", today, accessToken);
+      setIsReadingIdea(false);
+      setIdeaHeadline(prefillHeadline(prefill));
+      if (!prefill) {
+        return;
+      }
+      // Keep a date the user picked while the AI was reading.
+      if (plannedDate) {
+        // Keep the planned date; drop the AI's note about the date in the text.
+        setIdeaNotes([planNote as string, ...prefill.notes.filter((note) => note !== stated.dateNote)]);
+        return;
+      }
+      setScheduledPublishDate((previous) =>
+        previous === statedDate ? prefill.scheduledDate ?? "" : previous
+      );
+      setIdeaNotes(prefill.notes);
     };
 
     void loadIdeaPrefill();
-  }, [sourceIdeaId, canManageWriterAssignment]);
+  }, [accessToken, canCreateBlog, canManageWriterAssignment, isAiConvert, sourceIdeaId]);
 
   // Initialize defaults: today's date for scheduled, sync display to scheduled, and assignments
   useEffect(() => {
     if (isInitialized) return;
     setIsInitialized(true);
 
-    const today = formatDateForInput(new Date());
-    setScheduledPublishDate(today);
-    setDisplayPublishDate(today);
+    // A day picked on the Calendar wins over today.
+    const initialDate =
+      requestedScheduledPublishDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedScheduledPublishDate)
+        ? requestedScheduledPublishDate
+        : formatDateForInput(new Date());
+    setScheduledPublishDate(initialDate);
+    setDisplayPublishDate(initialDate);
     setSyncDisplayToScheduled(true);
     
     // Non-admin users: default writer to self (current user)
@@ -186,26 +241,11 @@ function NewBlogPageContent() {
         }
       }
     }
-  }, [isInitialized, isAdmin, user?.id, users]);
-
-  // Handle requested scheduled date from query params
-  useEffect(() => {
-    if (
-      !requestedScheduledPublishDate ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(requestedScheduledPublishDate)
-    ) {
-      return;
-    }
-    setScheduledPublishDate((previous) => previous || requestedScheduledPublishDate);
-    // If sync is enabled, update display date too
-    if (syncDisplayToScheduled) {
-      setDisplayPublishDate(requestedScheduledPublishDate);
-    }
-  }, [requestedScheduledPublishDate, syncDisplayToScheduled]);
+  }, [isInitialized, isAdmin, requestedScheduledPublishDate, user?.id, users]);
 
   // Sync display date when scheduled date changes and sync is enabled
   useEffect(() => {
-    if (syncDisplayToScheduled && scheduledPublishDate) {
+    if (syncDisplayToScheduled) {
       setDisplayPublishDate(scheduledPublishDate);
     }
   }, [scheduledPublishDate, syncDisplayToScheduled]);
@@ -403,6 +443,7 @@ function NewBlogPageContent() {
                 ) : null}
               </div>
             ) : null}
+            <IdeaPrefillNotice headline={ideaHeadline} notes={ideaNotes} isLoading={isReadingIdea} />
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-navy-500">
                 Title

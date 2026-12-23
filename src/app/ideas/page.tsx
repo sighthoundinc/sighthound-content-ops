@@ -116,6 +116,8 @@ export default function IdeasPage() {
   const [blogSearch, setBlogSearch] = useState("");
   const [publishedBlogs, setPublishedBlogs] = useState<RefreshableBlog[] | null>(null);
   const [kindFilter, setKindFilter] = useState<"all" | ContentKind>("all");
+  // Idea whose "Convert with AI" button is open on its Blog / Social Post choice.
+  const [aiChoiceIdeaId, setAiChoiceIdeaId] = useState<string | null>(null);
   const [editingIdeaId, setEditingIdeaId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editSite, setEditSite] = useState<BlogSite>("sighthound.com");
@@ -734,14 +736,47 @@ export default function IdeasPage() {
                           variant={canCreateBlog ? "secondary" : "primary"}
                           size="sm"
                           onClick={() => {
-                            const search = new URLSearchParams({
-                              create: "1",
-                              title: idea.title,
-                            });
-                            router.push(`/social-posts?${search.toString()}`);
+                            router.push(`/social-posts?create=1&ideaId=${idea.id}`);
                           }}
                         >
                           Convert to Social Post
+                        </Button>
+                      ) : null}
+                      {canCreateBlog || canCreateSocialPost ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          aria-expanded={aiChoiceIdeaId === idea.id}
+                          onClick={() => {
+                            setAiChoiceIdeaId((previous) => (previous === idea.id ? null : idea.id));
+                          }}
+                        >
+                          Convert with AI
+                        </Button>
+                      ) : null}
+                      {aiChoiceIdeaId === idea.id && canCreateBlog ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            router.push(`/blogs/new?ideaId=${idea.id}&ai=1`);
+                          }}
+                        >
+                          As a blog
+                        </Button>
+                      ) : null}
+                      {aiChoiceIdeaId === idea.id && canCreateSocialPost ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            router.push(`/social-posts?create=1&ideaId=${idea.id}&ai=1`);
+                          }}
+                        >
+                          As a social post
                         </Button>
                       ) : null}
                       {isAdmin ? (

@@ -213,7 +213,7 @@ Not Started → Writing in Progress → Awaiting Writing Review → (Needs Revis
 - Request validation occurs at API boundary.
 - Client-side transitions cannot bypass server transition rules.
 - API responses follow a stable success/error contract for predictable client behavior.
-- Plan on ideas (migration `20261224120000_idea_planned_date_and_writer.sql`): `blog_ideas.planned_date` (`date`, nullable) and `blog_ideas.planned_writer_id` (nullable FK to `profiles`, `on delete set null`). Written directly by the Ideas page under existing RLS and the `blog_ideas_conversion_only` trigger, so only the creator or an admin can set them. Both are plain plan data: no notification, Slack event, task or overdue check reads them. Conversion (New Blog page and `create_blog`) pre-fills the blog's `scheduled_publish_date` and `writer_id` from them. "Past date" is `planned_date < today` in the user's time zone. The migration must be applied before this code is deployed, because the Ideas page selects both columns.
+- Plan on ideas (migration `20261224120000_idea_planned_date_and_writer.sql`): `blog_ideas.planned_date` (`date`, nullable) and `blog_ideas.planned_writer_id` (nullable FK to `profiles`, `on delete set null`). Written directly by the Ideas page under existing RLS and the `blog_ideas_conversion_only` trigger, so only the creator or an admin can set them. Both are plain plan data: no notification, Slack event, task or overdue check reads them. Conversion (New Blog page and `create_blog`) pre-fills the blog's `scheduled_publish_date` and `writer_id` from them. On the New Blog page a `planned_date` on or after today takes precedence over the `Scheduled date:` text rule and over Convert with AI; a passed `planned_date` leaves the date empty with the same "has passed" note. "Past date" is `planned_date < today` in the user's time zone. The migration must be applied before this code is deployed, because the Ideas page selects both columns.
 - Canonical ideas delete route is `DELETE /api/ideas/[id]`; legacy `DELETE /api/ideas/[id]/delete` is retired and returns `410 Gone`.
 - `GET /api/internal/metrics` requires the locked `manage_users` permission.
 - Middleware gate for protected pages validates Supabase session identity in addition to cookie presence.
@@ -329,6 +329,11 @@ Blogs and social posts support bidirectional navigation and context visibility t
   - social posts → `/social-posts/[id]`
 - Archive, snooze, and per-item unread state are out of scope until a `notification_states` (or equivalent) migration lands; the scaffold must not claim they exist.
 - Timezone rendering uses `profiles.timezone` (fallback `America/New_York`) via `formatDateInTimezone()`.
+
+## 11a) Idea prefill API contract
+- Endpoint: `POST /api/ideas/[id]/prefill` with `{ target: "blog" | "social_post", today: "YYYY-MM-DD" }`. Saves nothing.
+- Requires `view_ideas` plus `create_blog` or `create_social_post` for the target. Shares the Ask AI rate limit; telemetry intent is `idea_prefill`.
+- Response: `{ prefill: { scheduledDate, dateNote, dateStated, product, type, platforms, notes, source, fallbackReason? } }`. `source` is `gemini` or `deterministic`; a model failure still returns 200 with the values the idea states. The whole model step is capped at 12 seconds.
 
 ## 12) Global search API contract
 - Endpoint: `GET /api/search?q=<query>`.

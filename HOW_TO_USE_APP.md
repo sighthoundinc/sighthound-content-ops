@@ -275,8 +275,9 @@ Search is the **Search** button in the top bar. It finds blogs, social posts and
 - Each idea shows its comments and references. **Edit Idea** changes it.
 - **Plan an idea (optional):** in **New Idea** or **Edit Idea**, set a **Planned date** (the day it should publish) and a **Planned writer**. The idea's creator and admins can set or change them. A planned idea shows on the [Calendar](/calendar) for everyone. Planning sends no alerts and does not put anything in the writer's My Tasks; it becomes their task when the idea is converted to a blog.
 - An idea whose planned date has gone by shows a red **Past date** mark on the Ideas page and the Calendar. Nothing else happens: move the date, convert the idea, or leave it.
-- **Convert to Blog** fills the new blog's publish date and writer from the plan. You can change both before saving.
-- **Convert to Blog** creates the blog assignment and the idea leaves the active list; its blog is where work continues. **Convert to Social Post** opens a new social post with the title filled in.
+- **Convert to Blog** opens a new blog with the title, site, description (as the first comment) and scheduled date filled in. Once created, the idea leaves the active list; its blog is where work continues. **Convert to Social Post** does the same for a post, including the product; the idea stays on the list.
+- The blog's date comes from the idea's **Planned date**, and the writer from its **Planned writer** (when you may assign writers). Without a planned date, it comes from a `Scheduled date: 7 Jan 2027` line in the idea. If that date has passed, the idea says `Not scheduled: ...`, or there is no such line, the date is left empty for you to pick.
+- **Convert with AI** also reads loosely worded dates ("mid-January, before the webinar") and picks up a product, post type or platforms the idea mentions. It never guesses: you fill in the rest before you create, and nothing is saved until then. If AI is unavailable, the form is filled from what the idea states.
 - Only the person who added an idea, or an admin, can delete it.
 - The **Kind** filter narrows the list to new or refresh ideas.
 

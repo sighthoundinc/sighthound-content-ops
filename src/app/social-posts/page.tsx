@@ -89,6 +89,8 @@ import {
   isApiFailure,
   parseApiResponseJson,
 } from "@/lib/api-response";
+import { IdeaPrefillNotice } from "@/components/idea-prefill-notice";
+import { fetchIdeaPrefill, prefillHeadline, readIdea } from "@/lib/idea-prefill";
 import {
   getDateKeyInTimezone,
   getWeekdayLabels,
@@ -708,7 +710,8 @@ function SocialPostsPageContent() {
   const isAdmin = userRoles.includes("admin");
   const viewOnly = isViewOnly(profile);
   const canCreatePost = !viewOnly && hasPermission("create_social_post");
-  const { showError, showSuccess } = useAlerts();
+  const canComment = !viewOnly && hasPermission("create_comment");
+  const { showError, showSuccess, showWarning } = useAlerts();
   const requestedView = searchParams.get("view");
   // Shared ?record=<blog|social>:<id> deep-link: when present on the list,
   // route directly to the matching detail page so shareable URLs work the
@@ -724,6 +727,8 @@ function SocialPostsPageContent() {
   const shouldOpenCreateModal = searchParams.get("create") === "1";
   const requestedTitle = searchParams.get("title");
   const requestedScheduledDate = searchParams.get("scheduled_date");
+  const requestedIdeaId = searchParams.get("ideaId");
+  const isAiConvert = searchParams.get("ai") === "1";
   const requestedAssociatedBlog = searchParams.get("associated_blog");
   const [posts, setPosts] = useState<SocialPostWithRelations[]>(
     () => readClientCache<SocialPostsCache>(SOCIAL_POSTS_CACHE_KEY)?.posts ?? []
@@ -776,6 +781,12 @@ function SocialPostsPageContent() {
     DEFAULT_CREATE_DEFAULTS.platforms
   );
   const [newScheduledDate, setNewScheduledDate] = useState("");
+  const [newComment, setNewComment] = useState("");
+  const [ideaNotes, setIdeaNotes] = useState<string[]>([]);
+  const [ideaHeadline, setIdeaHeadline] = useState<string | null>(null);
+  const [isReadingIdea, setIsReadingIdea] = useState(false);
+  // The idea the open form is being filled from; cleared on close so a late answer is ignored.
+  const activeIdeaIdRef = useRef<string | null>(null);
   const [newWorkerUserId, setNewWorkerUserId] = useState<string | null>(null);
   const [newReviewerUserId, setNewReviewerUserId] = useState<string | null>(null);
   const [newAssociatedBlogId, setNewAssociatedBlogId] = useState<string | null>(null);
@@ -951,6 +962,11 @@ function SocialPostsPageContent() {
   ]);
 
   const initializeCreateForm = useCallback(() => {
+    activeIdeaIdRef.current = null;
+    setNewComment("");
+    setIdeaNotes([]);
+    setIdeaHeadline(null);
+    setIsReadingIdea(false);
     setNewScheduledDate("");
     setNewWorkerUserId(isAdmin ? null : user?.id ?? null);
     setNewReviewerUserId(null);
@@ -1074,6 +1090,56 @@ function SocialPostsPageContent() {
     }
   }, [requestedAssociatedBlog]);
 
+  const accessToken = session?.access_token ?? null;
+  const fillFromIdea = useCallback(
+    async (ideaId: string, withAi: boolean) => {
+      activeIdeaIdRef.current = ideaId;
+      const isStale = () => activeIdeaIdRef.current !== ideaId;
+      const { data: idea, error: ideaError } = await getSupabaseBrowserClient()
+        .from("blog_ideas")
+        .select("title,site,description")
+        .eq("id", ideaId)
+        .maybeSingle();
+      if (isStale()) return;
+      if (ideaError || !idea) {
+        console.error("Idea prefill load failed:", ideaError);
+        setError("Couldn't load idea details. Please try again.");
+        return;
+      }
+
+      const today = todayCalendarDateKey;
+      const stated = readIdea(idea, today);
+      const start = createDefaults;
+      const statedProduct = stated.product ?? start.product;
+      const statedDate = stated.scheduledDate ?? "";
+      setNewTitle((previous) => previous || idea.title);
+      if (canComment) setNewComment((previous) => previous || idea.description || "");
+      setNewProduct(statedProduct);
+      setNewScheduledDate((previous) => previous || statedDate);
+      setIdeaNotes(stated.dateNote ? [stated.dateNote] : []);
+
+      if (!withAi || !accessToken) return;
+      setIsReadingIdea(true);
+      const prefill = await fetchIdeaPrefill(ideaId, "social_post", today, accessToken);
+      if (isStale()) return;
+      setIsReadingIdea(false);
+      setIdeaHeadline(prefillHeadline(prefill));
+      if (!prefill) return;
+      // Only fill fields still at the value they started with; keep what the user changed meanwhile.
+      const { product, type, platforms, scheduledDate } = prefill;
+      if (product) setNewProduct((previous) => (previous === statedProduct ? product : previous));
+      if (type) setNewType((previous) => (previous === start.type ? type : previous));
+      if (platforms.length > 0) {
+        setNewPlatforms((previous) => (previous === start.platforms ? platforms : previous));
+      }
+      if (scheduledDate) {
+        setNewScheduledDate((previous) => (previous === statedDate ? scheduledDate : previous));
+      }
+      setIdeaNotes(prefill.notes);
+    },
+    [accessToken, canComment, createDefaults, todayCalendarDateKey]
+  );
+
   useEffect(() => {
     if (!shouldOpenCreateModal) {
       setHasAppliedCreateQuery(false);
@@ -1093,10 +1159,16 @@ function SocialPostsPageContent() {
     ) {
       setNewScheduledDate(requestedScheduledDate);
     }
+    if (requestedIdeaId) {
+      void fillFromIdea(requestedIdeaId, isAiConvert);
+    }
     setHasAppliedCreateQuery(true);
   }, [
+    fillFromIdea,
     hasAppliedCreateQuery,
     initializeCreateForm,
+    isAiConvert,
+    requestedIdeaId,
     requestedTitle,
     requestedScheduledDate,
     shouldOpenCreateModal,
@@ -1744,6 +1816,20 @@ function SocialPostsPageContent() {
     }
 
     const [createdPost] = normalizeSocialPostRows([createdPostRow]);
+    // The post exists now, so a comment that fails to save only warns.
+    if (createdPost && newComment.trim()) {
+      const commentResponse = await fetch(`/api/social-posts/${createdPost.id}/comments`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${session.access_token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ comment: newComment.trim() }),
+      }).catch(() => null);
+      if (!commentResponse?.ok) {
+        showWarning("Post created, but the comment couldn't be saved. Add it again from the post.");
+      }
+    }
     if (createdPost) {
       setPosts((previous) => [createdPost, ...previous]);
       router.push(`/social-posts/${createdPost.id}`);
@@ -4039,6 +4125,7 @@ function SocialPostsPageContent() {
                 </button>
               </div>
               <form className="mt-4 space-y-4" onSubmit={handleCreatePost}>
+                <IdeaPrefillNotice headline={ideaHeadline} notes={ideaNotes} isLoading={isReadingIdea} />
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-navy-500">Title</span>
                   <input
@@ -4260,6 +4347,33 @@ function SocialPostsPageContent() {
                     </select>
                   </label>
                 </div>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium text-navy-500">
+                    Scheduled Publish Date (optional)
+                  </span>
+                  <input
+                    type="date"
+                    value={newScheduledDate}
+                    onChange={(event) => {
+                      setNewScheduledDate(event.target.value);
+                    }}
+                    className="focus-field w-full rounded-md border border-[color:var(--sh-gray-200)] px-3 py-2 text-sm"
+                  />
+                </label>
+                {canComment ? (
+                  <label className="block">
+                    <span className="mb-1 block text-sm font-medium text-navy-500">
+                      Comment (optional)
+                    </span>
+                    <textarea
+                      value={newComment}
+                      onChange={(event) => {
+                        setNewComment(event.target.value);
+                      }}
+                      className="focus-field min-h-20 w-full rounded-md border border-[color:var(--sh-gray-200)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                ) : null}
                 <div className="flex items-center gap-2">
                   <button
                     type="submit"

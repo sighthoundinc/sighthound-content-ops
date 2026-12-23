@@ -40,7 +40,7 @@ begin
   begin
     perform public.apply_social_post_transition(post_id,'draft','2000-01-01','in_review',worker);
     raise exception 'Stale version accepted';
-  exception when serialization_failure then null;
+  exception when sqlstate 'P0409' then null;
   end;
   begin
     perform public.apply_social_post_transition(post_id,'draft',row_before.updated_at,'in_review',

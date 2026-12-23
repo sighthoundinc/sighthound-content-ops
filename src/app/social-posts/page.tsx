@@ -728,7 +728,6 @@ function SocialPostsPageContent() {
   const requestedTitle = searchParams.get("title");
   const requestedScheduledDate = searchParams.get("scheduled_date");
   const requestedIdeaId = searchParams.get("ideaId");
-  const isAiConvert = searchParams.get("ai") === "1";
   const requestedAssociatedBlog = searchParams.get("associated_blog");
   const [posts, setPosts] = useState<SocialPostWithRelations[]>(
     () => readClientCache<SocialPostsCache>(SOCIAL_POSTS_CACHE_KEY)?.posts ?? []
@@ -1092,7 +1091,7 @@ function SocialPostsPageContent() {
 
   const accessToken = session?.access_token ?? null;
   const fillFromIdea = useCallback(
-    async (ideaId: string, withAi: boolean) => {
+    async (ideaId: string) => {
       activeIdeaIdRef.current = ideaId;
       const isStale = () => activeIdeaIdRef.current !== ideaId;
       const { data: idea, error: ideaError } = await getSupabaseBrowserClient()
@@ -1118,7 +1117,7 @@ function SocialPostsPageContent() {
       setNewScheduledDate((previous) => previous || statedDate);
       setIdeaNotes(stated.dateNote ? [stated.dateNote] : []);
 
-      if (!withAi || !accessToken) return;
+      if (!accessToken) return;
       setIsReadingIdea(true);
       const prefill = await fetchIdeaPrefill(ideaId, "social_post", today, accessToken);
       if (isStale()) return;
@@ -1160,14 +1159,13 @@ function SocialPostsPageContent() {
       setNewScheduledDate(requestedScheduledDate);
     }
     if (requestedIdeaId) {
-      void fillFromIdea(requestedIdeaId, isAiConvert);
+      void fillFromIdea(requestedIdeaId);
     }
     setHasAppliedCreateQuery(true);
   }, [
     fillFromIdea,
     hasAppliedCreateQuery,
     initializeCreateForm,
-    isAiConvert,
     requestedIdeaId,
     requestedTitle,
     requestedScheduledDate,

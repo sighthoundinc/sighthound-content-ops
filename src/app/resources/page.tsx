@@ -551,9 +551,11 @@ export default function ResourcesPage() {
             <ul className="list-disc space-y-1 pl-5">
               <li><span className="font-medium text-ink">Quick capture</span> at the top saves a title in one step. <span className="font-medium text-ink">New Idea</span> adds the site, a description and the kind: <em>New</em> content, or a <em>Refresh</em> of an already published blog.</li>
               <li>Each idea shows its comments and references. <span className="font-medium text-ink">Edit Idea</span> changes it.</li>
-              <li><span className="font-medium text-ink">Convert to Blog</span> opens a new blog with the title, site, description (as the first comment) and scheduled date filled in. Once created, the idea leaves the active list. <span className="font-medium text-ink">Convert to Social Post</span> does the same for a post, including the product; the idea stays on the list.</li>
-              <li>The date comes from a <em>Scheduled date: 7 Jan 2027</em> line in the idea. If that date has passed, the idea says <em>Not scheduled</em>, or there is no such line, the date is left empty for you to pick.</li>
-              <li><span className="font-medium text-ink">Convert with AI</span> also reads loosely worded dates (&ldquo;mid-January, before the webinar&rdquo;) and picks up a product, post type or platforms the idea mentions. It never guesses: you fill in the rest before you create, and nothing is saved until then. If AI is unavailable, the form is filled from what the idea states.</li>
+              <li><span className="font-medium text-ink">Smart Convert</span> opens a menu: pick <em>Blog</em> or <em>Social Post</em>. The new form is filled in with what the idea says: title, site (blogs), product (social posts), scheduled date, and the description as the first comment. You fill in the rest; nothing is saved until you create.</li>
+              <li>The date comes from a <em>Scheduled date: 7 Jan 2027</em> line. AI also reads loosely worded dates (&ldquo;mid-January, before the webinar&rdquo;) and any product, post type or platforms the idea mentions. It never guesses.</li>
+              <li>If the date has passed, the idea says <em>Not scheduled</em>, or it gives no date, the date is left empty for you to pick.</li>
+              <li>If AI is unavailable, the form says so and is filled from what the idea states.</li>
+              <li>Once you create a blog, the idea leaves the active list and work continues on the blog. After a social post, the idea stays on the list.</li>
               <li>Only the person who added an idea, or an admin, can delete it.</li>
               <li>The <span className="font-medium text-ink">Kind</span> filter narrows the list to new or refresh ideas.</li>
             </ul>

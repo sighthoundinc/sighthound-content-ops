@@ -116,7 +116,7 @@ export function readIdea(
   };
 }
 
-/** Browser helper for "Convert with AI". Null means it couldn't be reached. */
+/** Browser helper for "Smart Convert". Null means it couldn't be reached. */
 export async function fetchIdeaPrefill(
   ideaId: string,
   target: IdeaPrefillTarget,

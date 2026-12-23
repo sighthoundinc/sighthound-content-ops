@@ -3,10 +3,10 @@
 import { hasClientCache, readClientCache, writeClientCache } from "@/lib/client-cache";
 import { DialogFocusScope } from "@/components/dialog-focus-scope";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 import { AppShell } from "@/components/app-shell";
-import { BusyLabel, Button } from "@/components/button";
+import { BusyLabel, Button, buttonClass } from "@/components/button";
 import { ConfirmationModal } from "@/components/confirmation-modal";
 import { LoadErrorState } from "@/components/load-error-state";
 import { DataPageHeader } from "@/components/data-page";
@@ -18,6 +18,7 @@ import { getUserRoles, isViewOnly } from "@/lib/roles";
 import { SITES } from "@/lib/status";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { formatDateInTimezone } from "@/lib/format-date";
+import { BlogIcon, ChevronDownIcon, SocialIcon } from "@/lib/icons";
 import type { BlogIdeaRecord, BlogRecord, BlogSite, ContentKind, IdeaCommentRecord } from "@/lib/types";
 import { UI_VOCAB } from "@/lib/ui-vocab";
 import { useAuth } from "@/providers/auth-provider";
@@ -25,6 +26,9 @@ import { useAlerts } from "@/providers/alerts-provider";
 function formatDateTime(value: string, timezone?: string | null) {
   return formatDateInTimezone(value, timezone ?? undefined, "MMM d, yyyy h:mm a");
 }
+
+const convertMenuItemClass =
+  "pressable flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-navy-500 hover:bg-blurple-50 hover:text-ink focus-visible:outline-none focus-visible:shadow-brand-focus";
 
 const IDEAS_CACHE_KEY = "ideas:list";
 
@@ -34,7 +38,6 @@ const IDEA_SELECT =
 type RefreshableBlog = Pick<BlogRecord, "id" | "title" | "site" | "live_url" | "display_published_date" | "published_at">;
 
 export default function IdeasPage() {
-  const router = useRouter();
   const { hasPermission, profile, session, user } = useAuth();
   const { showError, showSuccess } = useAlerts();
   const permissionContract = useMemo(
@@ -64,8 +67,6 @@ export default function IdeasPage() {
   const [blogSearch, setBlogSearch] = useState("");
   const [publishedBlogs, setPublishedBlogs] = useState<RefreshableBlog[] | null>(null);
   const [kindFilter, setKindFilter] = useState<"all" | ContentKind>("all");
-  // Idea whose "Convert with AI" button is open on its Blog / Social Post choice.
-  const [aiChoiceIdeaId, setAiChoiceIdeaId] = useState<string | null>(null);
   const [editingIdeaId, setEditingIdeaId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editSite, setEditSite] = useState<BlogSite>("sighthound.com");
@@ -599,66 +600,34 @@ export default function IdeasPage() {
                           Edit Idea
                         </Button>
                       ) : null}
-                      {canCreateBlog ? (
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          onClick={() => {
-                            router.push(`/blogs/new?ideaId=${idea.id}`);
-                          }}
-                        >
-                          Convert to Blog
-                        </Button>
-                      ) : null}
-                      {canCreateSocialPost ? (
-                        <Button
-                          type="button"
-                          variant={canCreateBlog ? "secondary" : "primary"}
-                          size="sm"
-                          onClick={() => {
-                            router.push(`/social-posts?create=1&ideaId=${idea.id}`);
-                          }}
-                        >
-                          Convert to Social Post
-                        </Button>
-                      ) : null}
                       {canCreateBlog || canCreateSocialPost ? (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          aria-expanded={aiChoiceIdeaId === idea.id}
-                          onClick={() => {
-                            setAiChoiceIdeaId((previous) => (previous === idea.id ? null : idea.id));
-                          }}
-                        >
-                          Convert with AI
-                        </Button>
-                      ) : null}
-                      {aiChoiceIdeaId === idea.id && canCreateBlog ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            router.push(`/blogs/new?ideaId=${idea.id}&ai=1`);
-                          }}
-                        >
-                          As a blog
-                        </Button>
-                      ) : null}
-                      {aiChoiceIdeaId === idea.id && canCreateSocialPost ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            router.push(`/social-posts?create=1&ideaId=${idea.id}&ai=1`);
-                          }}
-                        >
-                          As a social post
-                        </Button>
+                        // The app shell closes open <details> menus on outside click and Escape.
+                        <details className="relative">
+                          <summary className={buttonClass({ variant: "primary", className: "cursor-pointer list-none" })}>
+                            Smart Convert
+                            <ChevronDownIcon boxClassName="h-4 w-4" size={12} />
+                          </summary>
+                          <div className="menu-pop absolute left-0 z-20 mt-2 w-44 rounded-lg border border-[color:var(--sh-gray-200)] bg-white p-2 shadow-brand-md">
+                            {canCreateBlog ? (
+                              <Link
+                                href={`/blogs/new?ideaId=${idea.id}`}
+                                className={convertMenuItemClass}
+                              >
+                                <BlogIcon boxClassName="h-4 w-4" size={14} />
+                                Blog
+                              </Link>
+                            ) : null}
+                            {canCreateSocialPost ? (
+                              <Link
+                                href={`/social-posts?create=1&ideaId=${idea.id}`}
+                                className={convertMenuItemClass}
+                              >
+                                <SocialIcon boxClassName="h-4 w-4" size={14} />
+                                Social Post
+                              </Link>
+                            ) : null}
+                          </div>
+                        </details>
                       ) : null}
                       {isAdmin ? (
                         <Button

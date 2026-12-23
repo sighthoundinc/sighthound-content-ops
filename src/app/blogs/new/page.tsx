@@ -47,7 +47,6 @@ function NewBlogPageContent() {
   const { hasPermission, session, user } = useAuth();
   const { showError, showWarning } = useAlerts();
   const sourceIdeaId = searchParams.get("ideaId");
-  const isAiConvert = searchParams.get("ai") === "1";
   const requestedScheduledPublishDate = searchParams.get("scheduled_publish_date");
   const [users, setUsers] = useState<ProfileRecord[]>([]);
   const [title, setTitle] = useState("");
@@ -167,9 +166,6 @@ function NewBlogPageContent() {
       setScheduledPublishDate(statedDate);
       setIdeaNotes(stated.dateNote ? [stated.dateNote] : []);
 
-      if (!isAiConvert) {
-        return;
-      }
       setIsReadingIdea(true);
       const prefill = await fetchIdeaPrefill(ideaData.id, "blog", today, accessToken);
       setIsReadingIdea(false);
@@ -185,7 +181,7 @@ function NewBlogPageContent() {
     };
 
     void loadIdeaPrefill();
-  }, [accessToken, canCreateBlog, isAiConvert, sourceIdeaId]);
+  }, [accessToken, canCreateBlog, sourceIdeaId]);
 
   // Initialize defaults: today's date for scheduled, sync display to scheduled, and assignments
   useEffect(() => {

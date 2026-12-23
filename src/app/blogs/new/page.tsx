@@ -15,7 +15,8 @@ import {
   isApiFailure,
   parseApiResponseJson,
 } from "@/lib/api-response";
-import { fetchIdeaPrefill, prefillHeadline, readIdea } from "@/lib/idea-prefill";
+import { fetchIdeaPrefill, passedDateNote, prefillHeadline, readIdea } from "@/lib/idea-prefill";
+import { formatDateOnly } from "@/lib/utils";
 import { createUiPermissionContract } from "@/lib/permissions/uiPermissions";
 import { SITES } from "@/lib/status";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -125,7 +126,7 @@ function NewBlogPageContent() {
       const supabase = getSupabaseBrowserClient();
       const { data: ideaData, error: ideaError } = await supabase
         .from("blog_ideas")
-        .select("id,title,site,description,is_converted,converted_blog_id,kind,refresh_of_blog_id")
+        .select("id,title,site,description,is_converted,converted_blog_id,kind,refresh_of_blog_id,planned_date,planned_writer_id")
         .eq("id", sourceIdeaId)
         .maybeSingle();
 
@@ -150,6 +151,10 @@ function NewBlogPageContent() {
       setSite(ideaData.site as BlogSite);
       setInitialComment((previous) => previous || ideaData.description || "");
       setPrefilledIdeaId(ideaData.id);
+      // Carry the idea's planned writer into the form; it stays editable before saving.
+      if (ideaData.planned_writer_id && canManageWriterAssignment) {
+        setWriterId(ideaData.planned_writer_id);
+      }
       setRefreshOfBlogId(ideaData.kind === "refresh" ? ideaData.refresh_of_blog_id ?? null : null);
       setPrefillNotice(
         ideaData.kind === "refresh"
@@ -162,9 +167,18 @@ function NewBlogPageContent() {
       const stated = readIdea(ideaData, today);
       // Empty when the idea gives no usable date: today's date would look like
       // a decision nobody made.
-      const statedDate = stated.scheduledDate ?? "";
+      // The idea's planned date wins over a date written in its text. A passed
+      // planned date is left empty, like a passed date in the text.
+      const planned = ideaData.planned_date as string | null;
+      const plannedDate = planned && planned >= today ? planned : null;
+      const planNote = plannedDate
+        ? `Scheduled for ${formatDateOnly(plannedDate)}, the idea's planned date.`
+        : planned
+          ? passedDateNote(planned)
+          : null;
+      const statedDate = plannedDate ?? stated.scheduledDate ?? "";
       setScheduledPublishDate(statedDate);
-      setIdeaNotes(stated.dateNote ? [stated.dateNote] : []);
+      setIdeaNotes(planNote ? [planNote] : stated.dateNote ? [stated.dateNote] : []);
 
       setIsReadingIdea(true);
       const prefill = await fetchIdeaPrefill(ideaData.id, "blog", today, accessToken);
@@ -174,6 +188,11 @@ function NewBlogPageContent() {
         return;
       }
       // Keep a date the user picked while the AI was reading.
+      if (plannedDate) {
+        // Keep the planned date; drop the AI's note about the date in the text.
+        setIdeaNotes([planNote as string, ...prefill.notes.filter((note) => note !== stated.dateNote)]);
+        return;
+      }
       setScheduledPublishDate((previous) =>
         previous === statedDate ? prefill.scheduledDate ?? "" : previous
       );
@@ -181,7 +200,7 @@ function NewBlogPageContent() {
     };
 
     void loadIdeaPrefill();
-  }, [accessToken, canCreateBlog, sourceIdeaId]);
+  }, [accessToken, canCreateBlog, canManageWriterAssignment, sourceIdeaId]);
 
   // Initialize defaults: today's date for scheduled, sync display to scheduled, and assignments
   useEffect(() => {

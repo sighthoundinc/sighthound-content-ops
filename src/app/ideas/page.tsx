@@ -18,6 +18,8 @@ import { getUserRoles, isViewOnly } from "@/lib/roles";
 import { SITES } from "@/lib/status";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { formatDateInTimezone } from "@/lib/format-date";
+import { getDateKeyInTimezone } from "@/lib/calendar";
+import { formatDateOnly } from "@/lib/utils";
 import { BlogIcon, ChevronDownIcon, SocialIcon } from "@/lib/icons";
 import type { BlogIdeaRecord, BlogRecord, BlogSite, ContentKind, IdeaCommentRecord } from "@/lib/types";
 import { UI_VOCAB } from "@/lib/ui-vocab";
@@ -33,7 +35,57 @@ const convertMenuItemClass =
 const IDEAS_CACHE_KEY = "ideas:list";
 
 const IDEA_SELECT =
-  "id,title,site,description,created_by,created_at,is_converted,converted_blog_id,kind,refresh_of_blog_id";
+  "id,title,site,description,created_by,created_at,is_converted,converted_blog_id,kind,refresh_of_blog_id,planned_date,planned_writer_id";
+
+type WriterOption = { id: string; full_name: string };
+
+// Optional plan for an idea: when it should publish and who should write it.
+function IdeaPlanFields({
+  plannedDate,
+  plannedWriterId,
+  writers,
+  onPlannedDateChange,
+  onPlannedWriterIdChange,
+}: {
+  plannedDate: string;
+  plannedWriterId: string;
+  writers: WriterOption[];
+  onPlannedDateChange: (value: string) => void;
+  onPlannedWriterIdChange: (value: string) => void;
+}) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium text-navy-500">Planned date (optional)</span>
+        <input
+          type="date"
+          value={plannedDate}
+          onChange={(event) => {
+            onPlannedDateChange(event.target.value);
+          }}
+          className="focus-field w-full rounded-md border border-[color:var(--sh-gray-200)] px-3 py-2 text-sm"
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium text-navy-500">Planned writer (optional)</span>
+        <select
+          value={plannedWriterId}
+          onChange={(event) => {
+            onPlannedWriterIdChange(event.target.value);
+          }}
+          className="focus-field w-full rounded-md border border-[color:var(--sh-gray-200)] px-3 py-2 text-sm"
+        >
+          <option value="">Not planned</option>
+          {writers.map((writer) => (
+            <option key={writer.id} value={writer.id}>
+              {writer.full_name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
 
 type RefreshableBlog = Pick<BlogRecord, "id" | "title" | "site" | "live_url" | "display_published_date" | "published_at">;
 
@@ -71,6 +123,15 @@ export default function IdeasPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editSite, setEditSite] = useState<BlogSite>("sighthound.com");
   const [editDescription, setEditDescription] = useState("");
+  const [plannedDate, setPlannedDate] = useState("");
+  const [plannedWriterId, setPlannedWriterId] = useState("");
+  const [editPlannedDate, setEditPlannedDate] = useState("");
+  const [editPlannedWriterId, setEditPlannedWriterId] = useState("");
+  const [writers, setWriters] = useState<WriterOption[]>([]);
+  const todayDateKey = useMemo(
+    () => getDateKeyInTimezone(new Date(), profile?.timezone ?? undefined),
+    [profile?.timezone]
+  );
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [ideaComments, setIdeaComments] = useState<Record<string, IdeaCommentRecord[]>>({});
   const [deletingIdeaId, setDeletingIdeaId] = useState<string | null>(null);
@@ -109,6 +170,19 @@ export default function IdeasPage() {
 
   useEffect(() => {
     void loadIdeas();
+    // Names for the planned-writer picker and the idea cards.
+    void getSupabaseBrowserClient()
+      .from("profiles")
+      .select("id,full_name")
+      .eq("is_active", true)
+      .order("full_name", { ascending: true })
+      .then(({ data, error: writersError }) => {
+        if (writersError) {
+          console.error("Idea writers load failed:", writersError);
+          return;
+        }
+        setWriters((data ?? []) as WriterOption[]);
+      });
   }, []);
 
   useEffect(() => {
@@ -259,11 +333,15 @@ export default function IdeasPage() {
     nextSite,
     nextDescription,
     nextRefreshOfId = null,
+    nextPlannedDate = "",
+    nextPlannedWriterId = "",
   }: {
     nextTitle: string;
     nextSite: BlogSite;
     nextDescription: string;
     nextRefreshOfId?: string | null;
+    nextPlannedDate?: string;
+    nextPlannedWriterId?: string;
   }) => {
     if (!user?.id) {
       setError("Please sign in to continue.");
@@ -290,6 +368,9 @@ export default function IdeasPage() {
         site: nextSite,
         description: nextDescription.trim() || null,
         created_by: user.id,
+        // Only sent when set, so quick capture never depends on these columns.
+        ...(nextPlannedDate ? { planned_date: nextPlannedDate } : {}),
+        ...(nextPlannedWriterId ? { planned_writer_id: nextPlannedWriterId } : {}),
         ...(nextRefreshOfId ? { kind: "refresh", refresh_of_blog_id: nextRefreshOfId } : {}),
       })
       .select(IDEA_SELECT)
@@ -321,6 +402,8 @@ export default function IdeasPage() {
       nextSite: site,
       nextDescription: description,
       nextRefreshOfId: ideaKind === "refresh" ? refreshOf?.id : null,
+      nextPlannedDate: plannedDate,
+      nextPlannedWriterId: plannedWriterId,
     });
     if (!didSave) {
       return;
@@ -330,6 +413,8 @@ export default function IdeasPage() {
     setDescription("");
     setIdeaKind("new");
     setRefreshOf(null);
+    setPlannedDate("");
+    setPlannedWriterId("");
     setIsCreateModalOpen(false);
   };
 
@@ -352,6 +437,8 @@ export default function IdeasPage() {
     setEditTitle(idea.title);
     setEditSite(idea.site);
     setEditDescription(idea.description || "");
+    setEditPlannedDate(idea.planned_date ?? "");
+    setEditPlannedWriterId(idea.planned_writer_id ?? "");
     setIsEditModalOpen(true);
   };
 
@@ -363,7 +450,14 @@ export default function IdeasPage() {
     setEditDescription("");
   };
 
-  const updateIdea = async (ideaId: string, nextTitle: string, nextSite: BlogSite, nextDescription: string) => {
+  const updateIdea = async (
+    ideaId: string,
+    nextTitle: string,
+    nextSite: BlogSite,
+    nextDescription: string,
+    nextPlannedDate: string,
+    nextPlannedWriterId: string
+  ) => {
     const trimmedTitle = nextTitle.trim();
     if (!trimmedTitle) {
       setError("Title is required.");
@@ -382,6 +476,8 @@ export default function IdeasPage() {
         title: trimmedTitle,
         site: nextSite,
         description: nextDescription.trim() || null,
+        planned_date: nextPlannedDate || null,
+        planned_writer_id: nextPlannedWriterId || null,
       })
       .eq("id", ideaId)
       .select(IDEA_SELECT)
@@ -407,7 +503,14 @@ export default function IdeasPage() {
   const handleEditSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editingIdeaId) return;
-    const didSave = await updateIdea(editingIdeaId, editTitle, editSite, editDescription);
+    const didSave = await updateIdea(
+      editingIdeaId,
+      editTitle,
+      editSite,
+      editDescription,
+      editPlannedDate,
+      editPlannedWriterId
+    );
     if (!didSave) return;
     closeEditModal();
   };
@@ -560,6 +663,22 @@ export default function IdeasPage() {
                         </span>
                       ) : null}
                     </p>
+                    {idea.planned_date || idea.planned_writer_id ? (
+                      <p className="mt-1 text-sm text-navy-500">
+                        {idea.planned_date ? `Planned for ${formatDateOnly(idea.planned_date)}` : "No planned date"}
+                        {idea.planned_writer_id
+                          ? ` · Writer: ${
+                              writers.find((writer) => writer.id === idea.planned_writer_id)?.full_name ??
+                              "Inactive user"
+                            }`
+                          : ""}
+                        {idea.planned_date && idea.planned_date < todayDateKey ? (
+                          <span className="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-700">
+                            Past date
+                          </span>
+                        ) : null}
+                      </p>
+                    ) : null}
                     <p className="mt-2 text-xs text-navy-500">
                       Added {formatDateTime(idea.created_at, profile?.timezone)}
                     </p>
@@ -681,7 +800,7 @@ export default function IdeasPage() {
                 <div>
                   <h3 className="text-base font-semibold text-ink">New Idea</h3>
                   <p className="mt-1 text-sm text-navy-500">
-                    Keep it lightweight: title, site, and optional comments or references.
+                    Keep it lightweight: title and site, with an optional plan, comments or references.
                   </p>
                 </div>
                 <Button
@@ -821,6 +940,13 @@ export default function IdeasPage() {
                     ))}
                   </select>
                 </label>
+                <IdeaPlanFields
+                  plannedDate={plannedDate}
+                  plannedWriterId={plannedWriterId}
+                  writers={writers}
+                  onPlannedDateChange={setPlannedDate}
+                  onPlannedWriterIdChange={setPlannedWriterId}
+                />
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-navy-500">
                     Comments & References (optional)
@@ -891,7 +1017,7 @@ export default function IdeasPage() {
                 <div>
                   <h3 className="text-base font-semibold text-ink">Edit Idea</h3>
                   <p className="mt-1 text-sm text-navy-500">
-                    Update the title, site, or comments and references before converting.
+                    Update the title, site, plan, or comments and references before converting.
                   </p>
                 </div>
                 <Button
@@ -937,6 +1063,13 @@ export default function IdeasPage() {
                     ))}
                   </select>
                 </label>
+                <IdeaPlanFields
+                  plannedDate={editPlannedDate}
+                  plannedWriterId={editPlannedWriterId}
+                  writers={writers}
+                  onPlannedDateChange={setEditPlannedDate}
+                  onPlannedWriterIdChange={setEditPlannedWriterId}
+                />
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-navy-500">
                     Comments & References (optional)

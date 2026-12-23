@@ -62,9 +62,21 @@ const date = z.string().date();
 const SOCIAL_POST_RETURN_SELECT =
   "id,title,product,type,canva_url,canva_page,caption,platforms,scheduled_date,status,created_by,worker_user_id,reviewer_user_id,associated_blog_id,updated_at";
 const IDEA_RETURN_SELECT =
-  "id,title,site,description,created_by,created_at,is_converted,converted_blog_id,kind,refresh_of_blog_id";
+  "id,title,site,description,created_by,created_at,is_converted,converted_blog_id,kind,refresh_of_blog_id,planned_date,planned_writer_id";
 
 class ToolUserError extends Error {}
+
+// A planned writer must be a real, active Relay user.
+async function assertActiveUser(context: AuthenticatedRequestContext, userId: string) {
+  const { data, error } = await context.adminClient
+    .from("profiles")
+    .select("id")
+    .eq("id", userId)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (error) throw new Error("Database query failed.");
+  if (!data) throw new ToolUserError("Planned writer not found. Use list_users to get a user id.");
+}
 
 type RouteHandler = (
   request: NextRequest,
@@ -318,7 +330,7 @@ export function registerWriteTools(
     name: "create_blog",
     title: "Create blog",
     description:
-      "Create a blog record (metadata only; article text stays in the Google Doc). Pass idea_id to convert an idea: the idea is marked converted and linked to the new blog. Pass refresh_of_blog_id (a published blog) to make an update of a live article: it keeps the original's URL, runs the normal workflow, and when published stamps last_updated_at on the original without changing its dates or URL. Converting a refresh idea does this automatically.",
+      "Create a blog record (metadata only; article text stays in the Google Doc). Pass idea_id to convert an idea: the idea is marked converted and linked to the new blog. Pass refresh_of_blog_id (a published blog) to make an update of a live article: it keeps the original's URL, runs the normal workflow, and when published stamps last_updated_at on the original without changing its dates or URL. Converting a refresh idea does this automatically. An idea's planned_date and planned_writer_id become the blog's scheduled_publish_date and writer_id unless you pass those yourself.",
     inputSchema: z
       .object({
         ...blogFields,
@@ -333,7 +345,7 @@ export function registerWriteTools(
       if (idea_id) {
         const { data: idea, error } = await context.adminClient
           .from("blog_ideas")
-          .select("id,is_converted,kind,refresh_of_blog_id")
+          .select("id,is_converted,kind,refresh_of_blog_id,planned_date,planned_writer_id")
           .eq("id", idea_id)
           .maybeSingle();
         if (error) throw new Error("Database query failed.");
@@ -342,6 +354,18 @@ export function registerWriteTools(
         // A refresh idea converts into a refresh blog of the same original.
         if (idea.kind === "refresh" && idea.refresh_of_blog_id && !input.refresh_of_blog_id) {
           input.refresh_of_blog_id = idea.refresh_of_blog_id;
+        }
+        // Carry the idea's plan to the blog, as the New Blog page does. Explicit input wins.
+        if (idea.planned_date && input.scheduled_publish_date === undefined) {
+          input.scheduled_publish_date = idea.planned_date;
+        }
+        if (
+          idea.planned_writer_id &&
+          input.writer_id === undefined &&
+          (idea.planned_writer_id === context.userId ||
+            hasPermission(context, "change_writer_assignment"))
+        ) {
+          input.writer_id = idea.planned_writer_id;
         }
       }
       const result = await callRelayRoute(context, createBlogRoute, "/api/blogs", input);
@@ -643,7 +667,7 @@ export function registerWriteTools(
   registerWriteTool(server, context, {
     name: "create_idea",
     title: "Create idea",
-    description: "Add a blog idea. Pass refresh_of_blog_id (a published blog on the same site) to make it a refresh of a live article instead of a new post.",
+    description: "Add a blog idea. Optional plan: planned_date (YYYY-MM-DD, the day it should publish) and planned_writer_id (from list_users); both carry to the blog when the idea is converted. Pass refresh_of_blog_id (a published blog on the same site) to make it a refresh of a live article instead of a new post.",
     permission: "create_idea",
     inputSchema: z
       .object({
@@ -651,9 +675,12 @@ export function registerWriteTools(
         site: z.enum(SITES),
         description: z.string().trim().max(5000).nullable().optional(),
         refresh_of_blog_id: uuid.optional(),
+        planned_date: date.nullable().optional(),
+        planned_writer_id: uuid.nullable().optional(),
       })
       .strict(),
-    run: async ({ title, site, description, refresh_of_blog_id }) => {
+    run: async ({ title, site, description, refresh_of_blog_id, planned_date, planned_writer_id }) => {
+      if (planned_writer_id) await assertActiveUser(context, planned_writer_id);
       let refresh = {};
       if (refresh_of_blog_id) {
         const { data: original, error: loadError } = await context.adminClient
@@ -668,7 +695,15 @@ export function registerWriteTools(
       }
       const { data, error } = await context.adminClient
         .from("blog_ideas")
-        .insert({ title, site, description: description || null, created_by: context.userId, ...refresh })
+        .insert({
+          title,
+          site,
+          description: description || null,
+          created_by: context.userId,
+          planned_date: planned_date ?? null,
+          planned_writer_id: planned_writer_id ?? null,
+          ...refresh,
+        })
         .select(IDEA_RETURN_SELECT)
         .maybeSingle();
       throwOnWriteError(error);
@@ -679,7 +714,7 @@ export function registerWriteTools(
   registerWriteTool(server, context, {
     name: "update_idea",
     title: "Update idea",
-    description: "Edit an idea you created (admins can edit any idea).",
+    description: "Edit an idea you created (admins can edit any idea), including its plan: planned_date (YYYY-MM-DD) and planned_writer_id (from list_users). Pass null to clear either.",
     permission: "edit_own_idea",
     inputSchema: z
       .object({
@@ -687,9 +722,12 @@ export function registerWriteTools(
         title: z.string().trim().min(1).max(300).optional(),
         site: z.enum(SITES).optional(),
         description: z.string().trim().max(5000).nullable().optional(),
+        planned_date: date.nullable().optional(),
+        planned_writer_id: uuid.nullable().optional(),
       })
       .strict(),
     run: async ({ idea_id, ...fields }) => {
+      if (fields.planned_writer_id) await assertActiveUser(context, fields.planned_writer_id);
       const updates = stripUndefined(fields);
       if (Object.keys(updates).length === 0) {
         throw new ToolUserError("Provide at least one field to update.");

@@ -316,6 +316,7 @@ export const POST = withApiContract(async function POST(
 
     if (updateError) {
       const errors: Record<string, { status: number; error: string }> = {
+        P0409: { status: 409, error: "Concurrent modification detected. Refresh and retry." },
         "40001": { status: 409, error: "Concurrent modification detected. Refresh and retry." },
         "40P01": { status: 409, error: "Concurrent modification detected. Refresh and retry." },
         P0002: { status: 404, error: "Social post not found" },

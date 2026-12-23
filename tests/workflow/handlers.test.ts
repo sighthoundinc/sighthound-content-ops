@@ -227,7 +227,7 @@ describe("atomic RPC transport", () => {
     expect(db.inserts).toEqual([]);
   });
   test.each([
-    ["40001", 409, "CONFLICT"], ["40P01", 409, "CONFLICT"],
+    ["P0409", 409, "CONFLICT"], ["40001", 409, "CONFLICT"], ["40P01", 409, "CONFLICT"],
     ["P0002", 404, "NOT_FOUND"], ["42501", 403, "FORBIDDEN"],
     ["23514", 400, "BAD_REQUEST"], ["23503", 400, "BAD_REQUEST"],
     ["22P02", 400, "BAD_REQUEST"], ["DB_FAILURE", 500, "INTERNAL_SERVER_ERROR"],

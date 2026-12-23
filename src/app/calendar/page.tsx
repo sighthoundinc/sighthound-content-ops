@@ -442,7 +442,9 @@ function CalendarIdeaEventCard({
         <div className="flex items-center gap-1 overflow-hidden whitespace-nowrap text-xs text-navy-500">
           {compact ? null : <IdeaIcon boxClassName="h-4 w-4" size={12} className="text-navy-500" />}
           <span className="font-semibold">{getSiteShortLabel(idea.site)} Idea</span>
-          {isPast ? <span className="font-medium text-rose-700">· Past date</span> : null}
+          {isPast ? (
+            <span className="font-medium text-rose-700">{compact ? "· Past" : "· Past date"}</span>
+          ) : null}
         </div>
         <p className="mt-0.5 truncate text-sm font-medium italic text-navy-500" title={idea.title}>
           {truncateWithEllipsis(idea.title, compact ? 24 : 64)}

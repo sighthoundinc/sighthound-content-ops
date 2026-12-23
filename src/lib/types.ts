@@ -228,6 +228,8 @@ export interface BlogIdeaRecord {
   converted_blog_id: string | null;
   kind?: ContentKind;
   refresh_of_blog_id?: string | null;
+  planned_date?: string | null;
+  planned_writer_id?: string | null;
 }
 
 export interface IdeaCommentRecord {

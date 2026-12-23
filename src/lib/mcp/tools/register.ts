@@ -16,7 +16,7 @@ Blogs: writer_status goes not_started -> in_progress -> pending_review -> (needs
 
 Social posts: draft -> in_review -> creative_approved -> ready_to_publish -> awaiting_live_link -> published; in_review, ready_to_publish and awaiting_live_link can go back to changes_requested with a reason, and changes_requested returns to in_review. Move one step at a time with transition_social_post; do not skip stages. Brief fields are editable only in draft/changes_requested (use reopen_social_post_brief when locked). To publish: save the link with set_social_post_live_links first, then transition.
 
-Ideas: create_idea; convert to a blog with create_blog idea_id.
+Ideas: create_idea; convert to a blog with create_blog idea_id. An idea can carry a plan: planned_date (YYYY-MM-DD, the day it should publish) and planned_writer_id (resolve the person with list_users). Use list_ideas planned_from/planned_to to see what is planned for a week. Converting carries the plan to the blog. Only an idea's creator or an admin can change it.
 
 Google Doc status: each blog's google_doc_url draft usually starts with a header block containing a STATUS line. When asked to check a blog, read the doc with the Google Docs/Drive connector and compare STATUS with Relay. Act only on a clear status (for example ready to publish -> writer_status completed, assign the publisher); if it is conditional or unclear (for example 'needs a cover image, then ready'), report it and ask. If the user says the writer forgot to update the doc, edit only the STATUS line in the doc, then make the matching Relay change.
 

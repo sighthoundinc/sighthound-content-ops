@@ -111,7 +111,7 @@ function NewBlogPageContent() {
       const supabase = getSupabaseBrowserClient();
       const { data: ideaData, error: ideaError } = await supabase
         .from("blog_ideas")
-        .select("id,title,site,description,is_converted,converted_blog_id,kind,refresh_of_blog_id")
+        .select("id,title,site,description,is_converted,converted_blog_id,kind,refresh_of_blog_id,planned_date,planned_writer_id")
         .eq("id", sourceIdeaId)
         .maybeSingle();
 
@@ -136,6 +136,13 @@ function NewBlogPageContent() {
       setSite(ideaData.site as BlogSite);
       setInitialComment((previous) => previous || ideaData.description || "");
       setPrefilledIdeaId(ideaData.id);
+      // Carry the idea's plan into the form; both stay editable before saving.
+      if (ideaData.planned_date) {
+        setScheduledPublishDate(ideaData.planned_date);
+      }
+      if (ideaData.planned_writer_id && canManageWriterAssignment) {
+        setWriterId(ideaData.planned_writer_id);
+      }
       setRefreshOfBlogId(ideaData.kind === "refresh" ? ideaData.refresh_of_blog_id ?? null : null);
       setPrefillNotice(
         ideaData.kind === "refresh"
@@ -146,7 +153,7 @@ function NewBlogPageContent() {
     };
 
     void loadIdeaPrefill();
-  }, [sourceIdeaId]);
+  }, [sourceIdeaId, canManageWriterAssignment]);
 
   // Initialize defaults: today's date for scheduled, sync display to scheduled, and assignments
   useEffect(() => {

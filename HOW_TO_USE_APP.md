@@ -163,6 +163,16 @@ Inbox page basics:
 - Each row deep-links to the underlying blog or social post detail page.
 - Archive/snooze are not available yet; dismiss an item by acting on it or waiting for its state to change.
 
+Planned ideas on the Calendar:
+- Ideas with a planned date that are not blogs yet show on that day with a dashed outline and an `Idea` label, after the day's blogs and social posts. Click one to open it on the Ideas page.
+- The `Planned Ideas` button next to `Blogs` and `Social Posts` hides or shows them. They are on by default. `My tasks` scope shows ideas planned for you or added by you.
+- Planned ideas cannot be dragged, and are not included in the calendar export. Once an idea is converted, its blog takes its place.
+
+My Tasks by publish date:
+- Above the table, `By publish date` splits your tasks into `Overdue` (before today), `This week`, `Next week`, `Later` and `No date`, each with a count. The counts always add up to the full list.
+- Click a group to hide or show it. `Later` starts hidden so far-off work does not bury this week's; `Show all` brings everything back. Opening My Tasks from a home tile shows every group, so the list matches the tile's count.
+- Weeks follow your own time zone and week start from [Settings](/settings). A blog is grouped by its publish date, not by when writing should start.
+
 Rescheduling on the Calendar:
 - Drag a blog to another day, or use `Reschedule` in its side panel. A confirmation asks before anything changes, and warns when the new date is in the past.
 - After a move, the message `Moved to <date>` has an `Undo` button that puts back both the scheduled and target dates. The message stays 5 seconds; keep the mouse over it to keep it open.
@@ -263,6 +273,9 @@ Search is the **Search** button in the top bar. It finds blogs, social posts and
 [Ideas](/ideas) is where content starts: capture a topic, then turn it into a scheduled blog or a social post.
 - **Quick capture** at the top saves a title in one step; **New Idea** adds the site, a description and the kind (**New** content, or a **Refresh** of an already published blog).
 - Each idea shows its comments and references. **Edit Idea** changes it.
+- **Plan an idea (optional):** in **New Idea** or **Edit Idea**, set a **Planned date** (the day it should publish) and a **Planned writer**. The idea's creator and admins can set or change them. A planned idea shows on the [Calendar](/calendar) for everyone. Planning sends no alerts and does not put anything in the writer's My Tasks; it becomes their task when the idea is converted to a blog.
+- An idea whose planned date has gone by shows a red **Past date** mark on the Ideas page and the Calendar. Nothing else happens: move the date, convert the idea, or leave it.
+- **Convert to Blog** fills the new blog's publish date and writer from the plan. You can change both before saving.
 - **Convert to Blog** creates the blog assignment and the idea leaves the active list; its blog is where work continues. **Convert to Social Post** opens a new social post with the title filled in.
 - Only the person who added an idea, or an admin, can delete it.
 - The **Kind** filter narrows the list to new or refresh ideas.
@@ -418,7 +431,7 @@ An admin can connect Claude (or another MCP client) to Content Relay. The connec
 
 What it can do:
 - **Read:** list and open blogs, social posts and ideas; list users; show `My Tasks`; list the changes it made (`list_mcp_changes`).
-- **Write (only when an operator turns writes on):** create and update blogs, move social posts through their stages, edit social briefs and assignments, save live links, comment, create and edit ideas, and delete ideas or unpublished social posts. Writes follow the same workflow rules as the app; deletes should be confirmed with you first. Blogs cannot be deleted through it.
+- **Write (only when an operator turns writes on):** create and update blogs, move social posts through their stages, edit social briefs and assignments, save live links, comment, create and edit ideas (including the planned date and planned writer), and delete ideas or unpublished social posts. Writes follow the same workflow rules as the app; deletes should be confirmed with you first. Blogs cannot be deleted through it.
 - Search matches titles and emails even when they contain punctuation, for example `Redactor 4.0: What's new` or a full email address.
 
 Blog article text is not stored in Relay: use the blog's `google_doc_url` for the draft.

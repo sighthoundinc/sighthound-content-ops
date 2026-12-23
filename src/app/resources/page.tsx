@@ -466,7 +466,10 @@ export default function ResourcesPage() {
             <ul className="list-disc space-y-1 pl-5">
               <li>
                 <InternalPageLink href="/tasks">My Tasks</InternalPageLink> — the shortest answer to
-                “what should I do right now?”
+                “what should I do right now?” The <span className="font-medium">By publish date</span>{" "}
+                buttons above the table split your tasks into Overdue, This week, Next week, Later and
+                No date, each with a count. Click a group to hide or show it. Later starts hidden;{" "}
+                <span className="font-medium">Show all</span> brings everything back.
               </li>
               <li>
                 <InternalPageLink href="/inbox">Inbox</InternalPageLink> — a single place to scan
@@ -504,7 +507,9 @@ export default function ResourcesPage() {
                 spreadsheet-style view that scrolls weeks infinitely, with one row per site
                 (SH, RED) per week and blog titles placed in their scheduled day column.
                 Click a title to open the detail drawer; press <span className="font-medium">S</span>
-                {" "}to switch into Stream mode.
+                {" "}to switch into Stream mode. Ideas with a planned date show on their day with a
+                dashed outline and an <span className="font-medium">Idea</span> label; the{" "}
+                <span className="font-medium">Planned Ideas</span> button hides or shows them.
               </li>
               <li>
                 <span className="font-medium text-ink">Rescheduling on the Calendar:</span> drag a
@@ -552,6 +557,8 @@ export default function ResourcesPage() {
               <li><span className="font-medium text-ink">Quick capture</span> at the top saves a title in one step. <span className="font-medium text-ink">New Idea</span> adds the site, a description and the kind: <em>New</em> content, or a <em>Refresh</em> of an already published blog.</li>
               <li>Each idea shows its comments and references. <span className="font-medium text-ink">Edit Idea</span> changes it.</li>
               <li><span className="font-medium text-ink">Convert to Blog</span> creates the blog assignment and the idea leaves the active list; its blog is where work continues. <span className="font-medium text-ink">Convert to Social Post</span> opens a new social post with the title filled in.</li>
+              <li><span className="font-medium text-ink">Plan an idea (optional):</span> in New Idea or Edit Idea, set a planned date (the day it should publish) and a planned writer. The idea&apos;s creator and admins can set them. Planned ideas show on the Calendar for everyone. Planning sends no alerts; it becomes the writer&apos;s task when the idea is converted, and the new blog starts with that date and writer.</li>
+              <li>An idea whose planned date has gone by shows a red <span className="font-medium text-ink">Past date</span> mark. Move the date, convert the idea, or leave it.</li>
               <li>Only the person who added an idea, or an admin, can delete it.</li>
               <li>The <span className="font-medium text-ink">Kind</span> filter narrows the list to new or refresh ideas.</li>
             </ul>

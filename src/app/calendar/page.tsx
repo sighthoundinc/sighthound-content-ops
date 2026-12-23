@@ -31,7 +31,8 @@ import {
 
 import { AppShell } from "@/components/app-shell";
 import { CalendarGridSurface, CalendarWeekdayHeaderRow } from "@/components/calendar-shell";
-import { CalendarStreamView } from "@/components/calendar-stream";
+import { CalendarStreamView, type CalendarStreamIdea } from "@/components/calendar-stream";
+import { useRouter } from "next/navigation";
 import { CalendarTile } from "@/components/calendar-tile";
 import { ConfirmationModal } from "@/components/confirmation-modal";
 import {
@@ -64,7 +65,7 @@ import {
 } from "@/lib/status";
 import { getSiteLabel, getSiteShortLabel } from "@/lib/site";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
-import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, MegaphoneIcon, PlusIcon, SuccessIcon, WarningIcon, WritingIcon } from "@/lib/icons";
+import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, IdeaIcon, MegaphoneIcon, PlusIcon, SuccessIcon, WarningIcon, WritingIcon } from "@/lib/icons";
 import {
   DEFAULT_TABLE_ROW_LIMIT,
   getTablePageCount,
@@ -87,7 +88,7 @@ import { postBlogTransition } from "@/lib/blog-transition-client";
 
 type CalendarMode = "month" | "week" | "stream";
 type CalendarViewScope = "mine" | "all";
-type ContentTypeFilter = "blogs" | "social_posts";
+type ContentTypeFilter = "blogs" | "social_posts" | "ideas";
 type CalendarLegendFilter =
   | "sh_blog"
   | "red_blog"
@@ -415,6 +416,42 @@ function CalendarBlogEventCard({
   );
 }
 
+// A planned idea is pencilled in, not committed: dashed outline and an "Idea" label.
+function CalendarIdeaEventCard({
+  idea,
+  compact,
+  isPast,
+}: {
+  idea: CalendarStreamIdea;
+  compact: boolean;
+  isPast: boolean;
+}) {
+  return (
+    <Link
+      href={`/ideas?focus=${idea.id}`}
+      className={`relative flex w-full items-start ${compact ? "gap-1.5" : "gap-2"} rounded-md border border-dashed bg-white px-2 py-1.5 text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-blurple-50 focus-visible:outline-none focus-visible:shadow-brand-focus ${
+        isPast ? "border-rose-300" : "border-[color:var(--sh-gray-400)]"
+      }`}
+      title={`${idea.title}\nIdea (not a blog yet)\nPlanned writer · ${
+        idea.planned_writer?.full_name ?? "Unassigned"
+      }\nSite · ${getSiteLabel(idea.site)}\nPlanned date · ${idea.planned_date ?? ""}${
+        isPast ? " (past date)" : ""
+      }`}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1 overflow-hidden whitespace-nowrap text-xs text-navy-500">
+          {compact ? null : <IdeaIcon boxClassName="h-4 w-4" size={12} className="text-navy-500" />}
+          <span className="font-semibold">{getSiteShortLabel(idea.site)} Idea</span>
+          {isPast ? <span className="font-medium text-rose-700">· Past date</span> : null}
+        </div>
+        <p className="mt-0.5 truncate text-sm font-medium italic text-navy-500" title={idea.title}>
+          {truncateWithEllipsis(idea.title, compact ? 24 : 64)}
+        </p>
+      </div>
+    </Link>
+  );
+}
+
 function CalendarSocialEventCard({
   post,
   compact,
@@ -456,6 +493,7 @@ function CalendarSocialEventCard({
 }
 
 export default function CalendarPage() {
+  const router = useRouter();
   const { hasPermission, profile, session, user } = useAuth();
   const { showSaving, showError, updateAlert: updateStatus, showSuccess } = useAlerts();
   const permissionContract = useMemo(
@@ -467,9 +505,11 @@ export default function CalendarPage() {
   const [viewScope, setViewScope] = useState<CalendarViewScope>("all");
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [mode, setMode] = useState<CalendarMode>("month");
+  const [plannedIdeas, setPlannedIdeas] = useState<CalendarStreamIdea[]>([]);
   const [contentFilters, setContentFilters] = useState<ContentTypeFilter[]>([
     "blogs",
     "social_posts",
+    "ideas",
   ]);
   const [legendFilters, setLegendFilters] = useState<CalendarLegendFilter[]>(
     CALENDAR_LEGEND_FILTER_ORDER
@@ -553,12 +593,33 @@ export default function CalendarPage() {
       { data: blogsData, error: blogsError },
       { data: socialPostsData, error: socialPostsError },
       { data: settingsData },
+      { data: ideasData, error: ideasError },
     ] =
       await Promise.all([
         fetchBlogs(),
         fetchSocialPosts(),
         supabase.from("app_settings").select("*").eq("id", 1).maybeSingle(),
+        supabase
+          .from("blog_ideas")
+          .select(
+            "id,title,site,created_by,planned_date,planned_writer_id,planned_writer:planned_writer_id(full_name)"
+          )
+          .eq("is_converted", false)
+          .not("planned_date", "is", null),
       ]);
+
+    // Planned ideas are an extra layer: a failure must not take the calendar down.
+    if (ideasError) {
+      console.error("Calendar planned ideas load failed:", ideasError);
+    }
+    setPlannedIdeas(
+      ((ideasData ?? []) as Array<Record<string, unknown>>).map((row) => ({
+        ...(row as unknown as CalendarStreamIdea),
+        planned_writer: (Array.isArray(row.planned_writer)
+          ? row.planned_writer[0]
+          : row.planned_writer) as CalendarStreamIdea["planned_writer"],
+      }))
+    );
 
     if (blogsError) {
       console.error("Calendar blogs load failed:", blogsError);
@@ -599,13 +660,15 @@ export default function CalendarPage() {
 
   const hasBlogsEnabled = contentFilters.includes("blogs");
   const hasSocialPostsEnabled = contentFilters.includes("social_posts");
+  const hasIdeasEnabled = contentFilters.includes("ideas");
   const hasShBlogsVisible = legendFilters.includes("sh_blog");
   const hasRedBlogsVisible = legendFilters.includes("red_blog");
   const hasShSocialPostsVisible = legendFilters.includes("sh_social_post");
   const hasRedSocialPostsVisible = legendFilters.includes("red_social_post");
   const hasAnyVisibleCategory =
     (hasBlogsEnabled && (hasShBlogsVisible || hasRedBlogsVisible)) ||
-    (hasSocialPostsEnabled && (hasShSocialPostsVisible || hasRedSocialPostsVisible));
+    (hasSocialPostsEnabled && (hasShSocialPostsVisible || hasRedSocialPostsVisible)) ||
+    hasIdeasEnabled;
   const visibleLegendLabels = useMemo(() => {
     const labels: string[] = [];
     if (hasShBlogsVisible) {
@@ -739,6 +802,22 @@ export default function CalendarPage() {
     hasSocialPostsEnabled,
     scopedSocialPosts,
   ]);
+  const filteredIdeas = useMemo(() => {
+    if (!hasIdeasEnabled) {
+      return [];
+    }
+    return plannedIdeas.filter((idea) => {
+      if (
+        viewScope !== "all" &&
+        user?.id &&
+        idea.planned_writer_id !== user.id &&
+        idea.created_by !== user.id
+      ) {
+        return false;
+      }
+      return writerFilter === "all" || idea.planned_writer_id === writerFilter;
+    });
+  }, [hasIdeasEnabled, plannedIdeas, user?.id, viewScope, writerFilter]);
   const overviewMonthRange = useMemo(() => {
     const currentMonthStart = startOfMonth(new Date(`${todayDateKey}T00:00:00`));
     const prevMonthStart = startOfMonth(subMonths(currentMonthStart, 1));
@@ -937,8 +1016,13 @@ export default function CalendarPage() {
       Array<
         | { type: "blog"; key: string; blog: BlogRecord }
         | { type: "social"; key: string; social: SocialCalendarPost }
+        | { type: "idea"; key: string; idea: CalendarStreamIdea }
       >
     > = {};
+    const getItemTitle = (item: (typeof byDate)[string][number]) =>
+      item.type === "blog" ? item.blog.title : item.type === "idea" ? item.idea.title : item.social.title;
+    // Real work first, pencilled ideas last.
+    const typeOrder = { blog: 0, social: 1, idea: 2 };
 
     for (const blog of filteredBlogs) {
       const scheduledDate = getBlogScheduledDate(blog);
@@ -963,18 +1047,21 @@ export default function CalendarPage() {
         social: post,
       });
     }
+    for (const idea of filteredIdeas) {
+      if (!idea.planned_date) {
+        continue;
+      }
+      (byDate[idea.planned_date] ??= []).push({ type: "idea", key: `idea-${idea.id}`, idea });
+    }
     for (const [dateKey, items] of Object.entries(byDate)) {
-      byDate[dateKey] = [...items].sort((left, right) => {
-        if (left.type !== right.type) {
-          return left.type === "blog" ? -1 : 1;
-        }
-        const leftTitle = left.type === "blog" ? left.blog.title : left.social.title;
-        const rightTitle = right.type === "blog" ? right.blog.title : right.social.title;
-        return leftTitle.localeCompare(rightTitle);
-      });
+      byDate[dateKey] = [...items].sort(
+        (left, right) =>
+          typeOrder[left.type] - typeOrder[right.type] ||
+          getItemTitle(left).localeCompare(getItemTitle(right))
+      );
     }
     return byDate;
-  }, [filteredBlogs, filteredSocialPosts]);
+  }, [filteredBlogs, filteredIdeas, filteredSocialPosts]);
   const daysWithItems = useMemo(() => {
     return Object.keys(calendarItemsByDate).sort();
   }, [calendarItemsByDate]);
@@ -1124,6 +1211,8 @@ export default function CalendarPage() {
           if (firstItem.type === "blog") {
             setActiveBlogId(firstItem.blog.id);
             setActiveSocialPostId(null);
+          } else if (firstItem.type === "idea") {
+            router.push(`/ideas?focus=${firstItem.idea.id}`);
           } else {
             setActiveSocialPostId(firstItem.social.id);
             setActiveBlogId(null);
@@ -1160,6 +1249,7 @@ export default function CalendarPage() {
     };
   }, [
     focusedDateKey,
+    router,
     mode,
     normalizedWeekStart,
     calendarItemsByDate,
@@ -1440,6 +1530,17 @@ export default function CalendarPage() {
               },
             }
           : null,
+        !hasIdeasEnabled
+          ? {
+              id: "ideas-hidden",
+              label: "Planned Ideas: Hidden",
+              onRemove: () => {
+                setContentFilters((previous) =>
+                  previous.includes("ideas") ? previous : [...previous, "ideas"]
+                );
+              },
+            }
+          : null,
         hasBlogsEnabled && !hasShBlogsVisible
           ? {
               id: "sh-blog-hidden",
@@ -1522,6 +1623,7 @@ export default function CalendarPage() {
       }>,
     [
       hasBlogsEnabled,
+      hasIdeasEnabled,
       hasRedBlogsVisible,
       hasRedSocialPostsVisible,
       hasShBlogsVisible,
@@ -1682,6 +1784,25 @@ export default function CalendarPage() {
                     Social Posts
                   </span>
                 </button>
+                <button
+                  type="button"
+                  className={segmentedControlItemClass({ isActive: hasIdeasEnabled })}
+                  title="Ideas with a planned date that are not blogs yet"
+                  onClick={() => {
+                    setContentFilters((previous) =>
+                      previous.includes("ideas")
+                        ? previous.filter((item) => item !== "ideas")
+                        : [...previous, "ideas"]
+                    );
+                  }}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    {hasIdeasEnabled ? (
+                      <SuccessIcon boxClassName="h-3.5 w-3.5" size={11} />
+                    ) : null}
+                    Planned Ideas
+                  </span>
+                </button>
               </div>
               <label className="flex min-w-[15rem] flex-1 items-center gap-2 rounded-md border border-[color:var(--sh-gray-200)] bg-white px-3 py-2 text-sm text-navy-500">
                 <span className="font-medium">Assigned to</span>
@@ -1814,7 +1935,7 @@ export default function CalendarPage() {
                     todayColumnIndex={todayWeekdayColumnIndex}
                   />
                 ) : null}
-                {!hasBlogsEnabled && !hasSocialPostsEnabled ? (
+                {!hasBlogsEnabled && !hasSocialPostsEnabled && !hasIdeasEnabled ? (
                   <p className="rounded-md border border-[color:var(--sh-gray-200)] bg-[color:var(--sh-gray)] px-3 py-3 text-sm text-navy-500">
                     Enable <span className="font-semibold">Blogs</span> or{" "}
                     <span className="font-semibold">Social Posts</span> to populate the calendar.
@@ -1834,6 +1955,10 @@ export default function CalendarPage() {
                       redBlog: hasBlogsEnabled && hasRedBlogsVisible,
                       shSocial: hasSocialPostsEnabled && hasShSocialPostsVisible,
                       redSocial: hasSocialPostsEnabled && hasRedSocialPostsVisible,
+                      ideas: hasIdeasEnabled,
+                    }}
+                    onOpenIdea={(ideaId) => {
+                      router.push(`/ideas?focus=${ideaId}`);
                     }}
                     onOpenBlog={(blogId) => {
                       setActiveSocialPostId(null);
@@ -1963,6 +2088,13 @@ export default function CalendarPage() {
                                           setActiveBlogId(item.blog.id);
                                         }}
                                       />
+                                    ) : item.type === "idea" ? (
+                                      <CalendarIdeaEventCard
+                                        key={item.key}
+                                        idea={item.idea}
+                                        compact={compact}
+                                        isPast={key < todayDateKey}
+                                      />
                                     ) : (
                                       <CalendarSocialEventCard
                                         key={item.key}
@@ -2011,11 +2143,15 @@ export default function CalendarPage() {
                                               const label =
                                                 item.type === "blog"
                                                   ? item.blog.title
-                                                  : `${SOCIAL_POST_TYPE_LABELS[item.social.type]}: ${item.social.title}`;
+                                                  : item.type === "idea"
+                                                    ? `Idea: ${item.idea.title}`
+                                                    : `${SOCIAL_POST_TYPE_LABELS[item.social.type]}: ${item.social.title}`;
                                               const markerClassName =
                                                 item.type === "blog"
                                                   ? getBlogBarClass(item.blog.site)
-                                                  : getSocialBarClass(getSocialSite(item.social));
+                                                  : item.type === "idea"
+                                                    ? "border border-dashed border-navy-500 bg-white"
+                                                    : getSocialBarClass(getSocialSite(item.social));
                                               return (
                                                 <li key={`${item.key}-popover`}>
                                                   <button
@@ -2026,6 +2162,10 @@ export default function CalendarPage() {
                                                       if (item.type === "blog") {
                                                         setActiveSocialPostId(null);
                                                         setActiveBlogId(item.blog.id);
+                                                        return;
+                                                      }
+                                                      if (item.type === "idea") {
+                                                        router.push(`/ideas?focus=${item.idea.id}`);
                                                         return;
                                                       }
                                                       setActiveBlogId(null);

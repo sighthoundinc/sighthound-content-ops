@@ -1,7 +1,14 @@
 "use client";
 
 import { neutralizeCsvFormula } from "@/lib/csv-safe";
-import { getDateKeyInTimezone } from "@/lib/calendar";
+import { getDateKeyInTimezone, normalizeWeekStart } from "@/lib/calendar";
+import { SEGMENTED_CONTROL_CLASS, segmentedControlItemClass } from "@/lib/segmented-control";
+import {
+  getTaskTimeGroup,
+  TASK_TIME_GROUPS,
+  TASK_TIME_GROUP_LABELS,
+  type TaskTimeGroup,
+} from "@/lib/task-time-groups";
 import { hasClientCache, readClientCache, writeClientCache } from "@/lib/client-cache";
 import { formatDateInTimezone } from "@/lib/format-date";
 
@@ -627,6 +634,8 @@ function MyTasksPageContent() {
     // A home tile counts one stage of one content type, so scope the view
     // to that stage as well as the status. A status alone would also match
     // the other blog stage and leave unrelated content in the list.
+    // Show every time group, so the list matches the count on the home tile.
+    setHiddenTimeGroups([]);
     setSearchQuery("");
     setSiteFilter("all");
     setAssignmentFilter("all");
@@ -1080,7 +1089,10 @@ function MyTasksPageContent() {
       return haystack.includes(normalizedSearch);
     });
   }, [actionFilter, contentFilter, searchQuery, siteFilter, socialStatusFilter, socialTasks]);
-  const combinedTaskRows = useMemo(() => {
+  // Time groups (by publish date) that are switched off. Later starts hidden so
+  // far-off work does not bury this week's.
+  const [hiddenTimeGroups, setHiddenTimeGroups] = useState<TaskTimeGroup[]>(["later"]);
+  const allTaskRows = useMemo(() => {
     const blogRows: UnifiedTaskRow[] = filteredTaskItems.map((task) => ({
       id: task.id,
       contentType: "blog",
@@ -1164,6 +1176,27 @@ function MyTasksPageContent() {
       return left.createdAt.localeCompare(right.createdAt);
     });
   }, [filteredSocialTasks, filteredTaskItems, taskSortDirection, taskSortField]);
+
+  const weekStart = normalizeWeekStart(profile?.week_start);
+  const getRowTimeGroup = useCallback(
+    (task: UnifiedTaskRow) => getTaskTimeGroup(task.scheduledDate, todayDateKey, weekStart),
+    [todayDateKey, weekStart]
+  );
+  // Every row is in exactly one group, so these counts add up to allTaskRows.length.
+  const timeGroupCounts = useMemo(() => {
+    const counts = Object.fromEntries(
+      TASK_TIME_GROUPS.map((group) => [group, 0])
+    ) as Record<TaskTimeGroup, number>;
+    for (const task of allTaskRows) counts[getRowTimeGroup(task)] += 1;
+    return counts;
+  }, [allTaskRows, getRowTimeGroup]);
+  const combinedTaskRows = useMemo(
+    () =>
+      hiddenTimeGroups.length === 0
+        ? allTaskRows
+        : allTaskRows.filter((task) => !hiddenTimeGroups.includes(getRowTimeGroup(task))),
+    [allTaskRows, getRowTimeGroup, hiddenTimeGroups]
+  );
 
   const nextTasks = useMemo(() => {
     const previews: TaskPreviewItem[] = combinedTaskRows.map((task) => ({
@@ -1984,6 +2017,56 @@ function MyTasksPageContent() {
             />
           ) : (
             <>
+              <div
+                role="group"
+                aria-label="Show tasks by publish date"
+                className="flex flex-wrap items-center gap-2"
+              >
+                <span className="text-sm font-medium text-navy-500">By publish date</span>
+                <div className={`${SEGMENTED_CONTROL_CLASS} flex-wrap text-sm`}>
+                  {TASK_TIME_GROUPS.map((group) => {
+                    const isShown = !hiddenTimeGroups.includes(group);
+                    return (
+                      <button
+                        key={group}
+                        type="button"
+                        aria-pressed={isShown}
+                        title={`${isShown ? "Hide" : "Show"} ${TASK_TIME_GROUP_LABELS[group]} tasks`}
+                        className={segmentedControlItemClass({ isActive: isShown })}
+                        onClick={() => {
+                          setHiddenTimeGroups((previous) =>
+                            previous.includes(group)
+                              ? previous.filter((item) => item !== group)
+                              : [...previous, group]
+                          );
+                          setCurrentPage(1);
+                        }}
+                      >
+                        <span
+                          className={
+                            group === "overdue" && timeGroupCounts.overdue > 0 ? "text-rose-700" : undefined
+                          }
+                        >
+                          {TASK_TIME_GROUP_LABELS[group]} ({timeGroupCounts[group]})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {hiddenTimeGroups.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setHiddenTimeGroups([]);
+                      setCurrentPage(1);
+                    }}
+                  >
+                    Show all ({allTaskRows.length})
+                  </Button>
+                ) : null}
+              </div>
               {/* With three rows or fewer the table below already shows the
                   same items, so the preview would only repeat it. */}
               {combinedTaskRows.length > nextTasks.length ? (

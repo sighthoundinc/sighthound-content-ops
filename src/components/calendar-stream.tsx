@@ -20,7 +20,7 @@ import {
 
 import { getWeekdayLabels } from "@/lib/calendar";
 import { SOCIAL_POST_TYPE_LABELS } from "@/lib/status";
-import type { BlogRecord, SocialPostRecord, SocialPostStatus, SocialPostType } from "@/lib/types";
+import type { BlogIdeaRecord, BlogRecord, SocialPostRecord, SocialPostStatus, SocialPostType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type WeekStart = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -32,15 +32,23 @@ export type CalendarStreamSocialPost = Pick<
   associated_blog?: Pick<BlogRecord, "id" | "title" | "site"> | null;
 };
 
+// A planned idea: pencilled in for a date, not yet a blog.
+export type CalendarStreamIdea = Pick<
+  BlogIdeaRecord,
+  "id" | "title" | "site" | "created_by" | "planned_date" | "planned_writer_id"
+> & { planned_writer?: { full_name: string } | null };
+
 export type CalendarStreamItem =
   | { type: "blog"; key: string; blog: BlogRecord }
-  | { type: "social"; key: string; social: CalendarStreamSocialPost };
+  | { type: "social"; key: string; social: CalendarStreamSocialPost }
+  | { type: "idea"; key: string; idea: CalendarStreamIdea };
 
 export type CalendarStreamLegend = {
   shBlog: boolean;
   redBlog: boolean;
   shSocial: boolean;
   redSocial: boolean;
+  ideas: boolean;
 };
 
 const DEFAULT_INITIAL_PAST_WEEKS = 26;
@@ -55,9 +63,10 @@ type CalendarStreamViewProps = {
   legend: CalendarStreamLegend;
   onOpenBlog: (blogId: string) => void;
   onOpenSocial: (postId: string) => void;
+  onOpenIdea: (ideaId: string) => void;
 };
 
-type RowKind = "sh_blog" | "red_blog" | "sh_social" | "red_social";
+type RowKind = "sh_blog" | "red_blog" | "sh_social" | "red_social" | "idea";
 
 const ROW_META: Record<
   RowKind,
@@ -82,6 +91,11 @@ const ROW_META: Record<
     label: "RED SOC",
     dotClassName: "border-2 border-purple-500 bg-white",
     legendKey: "redSocial",
+  },
+  idea: {
+    label: "IDEAS",
+    dotClassName: "border-2 border-dashed border-navy-500 bg-white",
+    legendKey: "ideas",
   },
 };
 
@@ -110,6 +124,7 @@ export function CalendarStreamView({
   legend,
   onOpenBlog,
   onOpenSocial,
+  onOpenIdea,
 }: CalendarStreamViewProps) {
   const todayWeekRef = useRef<HTMLDivElement | null>(null);
   const prependDistanceFromBottomRef = useRef<number | null>(null);
@@ -150,8 +165,9 @@ export function CalendarStreamView({
     if (legend.redBlog) rows.push("red_blog");
     if (legend.shSocial) rows.push("sh_social");
     if (legend.redSocial) rows.push("red_social");
+    if (legend.ideas) rows.push("idea");
     return rows;
-  }, [legend.redBlog, legend.redSocial, legend.shBlog, legend.shSocial]);
+  }, [legend.ideas, legend.redBlog, legend.redSocial, legend.shBlog, legend.shSocial]);
 
   const scrollTodayIntoView = useCallback(() => {
     if (!todayWeekRef.current) {
@@ -271,6 +287,7 @@ export function CalendarStreamView({
             red_blog: {},
             sh_social: {},
             red_social: {},
+            idea: {},
           };
           for (const day of week.days) {
             const key = format(day, "yyyy-MM-dd");
@@ -279,7 +296,9 @@ export function CalendarStreamView({
               const kind: RowKind =
                 item.type === "blog"
                   ? getBlogRowKind(item.blog.site)
-                  : getSocialRowKind(item.social);
+                  : item.type === "idea"
+                    ? "idea"
+                    : getSocialRowKind(item.social);
               if (!bucketsByKindAndDay[kind][key]) {
                 bucketsByKindAndDay[kind][key] = [];
               }
@@ -376,6 +395,25 @@ export function CalendarStreamView({
                                           className="block w-full truncate rounded px-1 text-left text-[12px] font-medium text-blurple-700 underline decoration-transparent underline-offset-2 transition-colors hover:bg-blurple-50 hover:decoration-blurple-400 focus-visible:outline-none focus-visible:shadow-brand-focus"
                                         >
                                           {fullTitle}
+                                        </button>
+                                      );
+                                    }
+                                    if (item.type === "idea") {
+                                      const isPast = (item.idea.planned_date ?? "") < todayDateKey;
+                                      return (
+                                        <button
+                                          key={item.key}
+                                          type="button"
+                                          onClick={() => onOpenIdea(item.idea.id)}
+                                          title={`Idea: ${item.idea.title}${isPast ? " (past date)" : ""}`}
+                                          className={cn(
+                                            "block w-full truncate rounded border border-dashed px-1 text-left text-[12px] font-medium italic transition-colors hover:bg-blurple-50 focus-visible:outline-none focus-visible:shadow-brand-focus",
+                                            isPast
+                                              ? "border-rose-300 text-rose-700"
+                                              : "border-[color:var(--sh-gray-400)] text-navy-500"
+                                          )}
+                                        >
+                                          {item.idea.title}
                                         </button>
                                       );
                                     }

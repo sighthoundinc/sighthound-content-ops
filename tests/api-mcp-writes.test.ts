@@ -1,6 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { POST } from "@/app/api/mcp/route";
+import { POST as createBlogRoute } from "@/app/api/blogs/route";
 import { getMcpActorContext, runAsMcpActor } from "@/lib/mcp/actor-context";
 import { mcpRateLimiter } from "@/lib/mcp/security";
 import {
@@ -207,8 +208,96 @@ describe("Content Relay MCP write tools", () => {
       {
         table: "blog_ideas",
         method: "insert",
-        payload: { title: "Idea", site: "redactor.com", description: null, created_by: ACTOR_ID },
+        payload: {
+          title: "Idea",
+          site: "redactor.com",
+          description: null,
+          created_by: ACTOR_ID,
+          planned_date: null,
+          planned_writer_id: null,
+        },
       },
+    ]);
+  });
+
+  test("create_idea and update_idea save the plan, and reject a bad date", async () => {
+    const admin = createMockAdminClient({
+      blog_ideas: { id: IDEA_ID, created_by: ACTOR_ID },
+      profiles: { id: OTHER_ID },
+    });
+    jest.mocked(resolveActiveProfileContext).mockResolvedValue(
+      makeContext(admin, ["create_idea", "edit_own_idea"])
+    );
+    const plan = { planned_date: "2027-01-07", planned_writer_id: OTHER_ID };
+    const bad = await withClient(async (client) => {
+      await client.callTool({
+        name: "create_idea",
+        arguments: { title: "Idea", site: "redactor.com", ...plan },
+      });
+      await client.callTool({
+        name: "update_idea",
+        arguments: { idea_id: IDEA_ID, planned_date: null, planned_writer_id: OTHER_ID },
+      });
+      return client.callTool({
+        name: "update_idea",
+        arguments: { idea_id: IDEA_ID, planned_date: "7 Jan 2027" },
+      });
+    });
+    expect(bad.isError).toBe(true);
+    expect(admin.writes).toEqual([
+      {
+        table: "blog_ideas",
+        method: "insert",
+        payload: { title: "Idea", site: "redactor.com", description: null, created_by: ACTOR_ID, ...plan },
+      },
+      {
+        table: "blog_ideas",
+        method: "update",
+        payload: { planned_date: null, planned_writer_id: OTHER_ID },
+      },
+    ]);
+  });
+
+  test("create_blog carries an idea's plan to the blog unless the caller sets its own", async () => {
+    const admin = createMockAdminClient({
+      blog_ideas: {
+        id: IDEA_ID,
+        is_converted: false,
+        planned_date: "2027-01-07",
+        planned_writer_id: OTHER_ID,
+      },
+    });
+    const sentBodies = async () =>
+      Promise.all(
+        jest.mocked(createBlogRoute).mock.calls.map(([request]) => (request as Request).clone().json())
+      );
+    jest.mocked(createBlogRoute).mockClear();
+
+    // May assign writers: both fields carry over.
+    jest.mocked(resolveActiveProfileContext).mockResolvedValue(
+      makeContext(admin, ["change_writer_assignment"])
+    );
+    await withClient(async (client) => {
+      const base = { title: "From idea", site: "redactor.com", idea_id: IDEA_ID };
+      await client.callTool({ name: "create_blog", arguments: base });
+      await client.callTool({
+        name: "create_blog",
+        arguments: { ...base, scheduled_publish_date: "2027-02-01", writer_id: ACTOR_ID },
+      });
+    });
+    // May not assign other writers: the date carries over, the writer does not.
+    jest.mocked(resolveActiveProfileContext).mockResolvedValue(makeContext(admin, []));
+    await withClient((client) =>
+      client.callTool({
+        name: "create_blog",
+        arguments: { title: "From idea", site: "redactor.com", idea_id: IDEA_ID },
+      })
+    );
+
+    expect(await sentBodies()).toEqual([
+      { title: "From idea", site: "redactor.com", scheduled_publish_date: "2027-01-07", writer_id: OTHER_ID },
+      { title: "From idea", site: "redactor.com", scheduled_publish_date: "2027-02-01", writer_id: ACTOR_ID },
+      { title: "From idea", site: "redactor.com", scheduled_publish_date: "2027-01-07" },
     ]);
   });
 

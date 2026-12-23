@@ -1,5 +1,5 @@
 /**
- * "Convert with AI": asks Gemini to read an idea and pick form values.
+ * "Smart Convert": asks Gemini to read an idea and pick form values.
  *
  * It only chooses values (a date, a product, a post type, platforms). It never
  * writes copy and never guesses: every value must come with a quote that is really

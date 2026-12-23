@@ -91,8 +91,9 @@ The **Next Action** button (top right of the post) always shows the next step; a
 ## 5. Ideas
 - **Quick capture**: type a title, press Enter.
 - **New Idea**: add site, description and kind (New content or Refresh of a published blog).
-- Each idea has **Edit Idea**, **Convert to Blog**, **Convert to Social Post**, and Delete (only the person who added it, or an admin).
-- *Convert to Blog* opens New Blog with the title filled in. The idea only leaves the list once you click **Create Blog**; *Cancel* keeps it.
+- **Plan an idea (optional)**: in New Idea or Edit Idea, set a planned date and planned writer. Planned ideas show on the Calendar with a dashed outline; a passed date shows a red *Past date* mark. On *Smart Convert* → Blog, the planned date and writer fill the form.
+- Each idea has **Edit Idea**, **Smart Convert** (a menu: Blog or Social Post), and Delete (only the person who added it, or an admin).
+- *Smart Convert* fills the new form with what the idea says: title, date, description and, for a social post, the product. If the date has passed or there is none, it is left empty. With Blog, the idea only leaves the list once you click **Create Blog**; *Cancel* keeps it.
 
 ## 6. Calendar
 - **Month / Week / Stream** toggle; ‹ Today › to move; filters for Blogs / Social Posts and *Assigned to*; legend chips hide SH/RED blogs or socials. Stream is the easiest to read on a laptop.

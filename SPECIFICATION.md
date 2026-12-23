@@ -327,6 +327,11 @@ Blogs and social posts support bidirectional navigation and context visibility t
 - Archive, snooze, and per-item unread state are out of scope until a `notification_states` (or equivalent) migration lands; the scaffold must not claim they exist.
 - Timezone rendering uses `profiles.timezone` (fallback `America/New_York`) via `formatDateInTimezone()`.
 
+## 11a) Idea prefill API contract
+- Endpoint: `POST /api/ideas/[id]/prefill` with `{ target: "blog" | "social_post", today: "YYYY-MM-DD" }`. Saves nothing.
+- Requires `view_ideas` plus `create_blog` or `create_social_post` for the target. Shares the Ask AI rate limit; telemetry intent is `idea_prefill`.
+- Response: `{ prefill: { scheduledDate, dateNote, dateStated, product, type, platforms, notes, source, fallbackReason? } }`. `source` is `gemini` or `deterministic`; a model failure still returns 200 with the values the idea states. The whole model step is capped at 12 seconds.
+
 ## 12) Global search API contract
 - Endpoint: `GET /api/search?q=<query>`.
 - Authentication: requires signed-in session via `authenticateRequest()`.

@@ -263,7 +263,9 @@ Search is the **Search** button in the top bar. It finds blogs, social posts and
 [Ideas](/ideas) is where content starts: capture a topic, then turn it into a scheduled blog or a social post.
 - **Quick capture** at the top saves a title in one step; **New Idea** adds the site, a description and the kind (**New** content, or a **Refresh** of an already published blog).
 - Each idea shows its comments and references. **Edit Idea** changes it.
-- **Convert to Blog** creates the blog assignment and the idea leaves the active list; its blog is where work continues. **Convert to Social Post** opens a new social post with the title filled in.
+- **Convert to Blog** opens a new blog with the title, site, description (as the first comment) and scheduled date filled in. Once created, the idea leaves the active list; its blog is where work continues. **Convert to Social Post** does the same for a post, including the product; the idea stays on the list.
+- The date comes from a `Scheduled date: 7 Jan 2027` line in the idea. If that date has passed, the idea says `Not scheduled: ...`, or there is no such line, the date is left empty for you to pick.
+- **Convert with AI** also reads loosely worded dates ("mid-January, before the webinar") and picks up a product, post type or platforms the idea mentions. It never guesses: you fill in the rest before you create, and nothing is saved until then. If AI is unavailable, the form is filled from what the idea states.
 - Only the person who added an idea, or an admin, can delete it.
 - The **Kind** filter narrows the list to new or refresh ideas.
 

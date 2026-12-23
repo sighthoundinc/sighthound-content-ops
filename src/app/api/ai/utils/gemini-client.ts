@@ -168,7 +168,7 @@ export const GEMINI_SYSTEM_INSTRUCTIONS = [
   "Respond with strict JSON only. No prose preamble, no markdown fences.",
 ].join(" ");
 
-function selectModels(preferComplexModel: boolean): string[] {
+export function selectModels(preferComplexModel: boolean): string[] {
   const complexModel = process.env.ASK_AI_COMPLEX_MODEL?.trim();
   const defaultModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
   const fallbackModel = process.env.ASK_AI_FALLBACK_MODEL?.trim();

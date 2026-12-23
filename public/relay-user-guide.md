@@ -78,7 +78,7 @@ Every blog and post has **Mute Slack** next to its title. It silences that item'
 `Draft → In Review → (Changes Requested ↔ In Review) → Creative Approved → Ready to Publish → Awaiting Live Link → Published`
 
 ### Create a post
-**Social Posts → New Social Post**. Required: **Product**, **Type**, **Assigned to**, **Reviewer** (an editor or admin; usually someone other than the person assigned, though an admin may review their own work). Title, platforms and associated blog are optional (an empty title becomes "Untitled social post"). Quick presets fill common combinations.
+**Social Posts → New Social Post**. Required: **Product**, **Type**, **Assigned to**, **Reviewer** (an editor or admin; usually someone other than the person assigned, though an admin may review their own work). Title, platforms and associated blog are optional (an empty title becomes "Untitled social post"). Quick presets fill common combinations. You can also set the **Scheduled Publish Date** and add a first **Comment** here; both are optional.
 
 ### Move it along
 The **Next Action** button (top right of the post) always shows the next step; a **Confirm transition** box shows the new status and the next owner before anything changes.

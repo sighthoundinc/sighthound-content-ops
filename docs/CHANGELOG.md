@@ -6,7 +6,7 @@ Newest entries first.
 
 ## 2026-12-24
 
-### Changed — `AGENTS.md`, `SPECIFICATION.md`, `HOW_TO_USE_APP.md`, `/resources`
+### Changed — `AGENTS.md`, `SPECIFICATION.md`, `README.md`, `OPERATIONS.md`, `HOW_TO_USE_APP.md`, `/resources`, `public/relay-user-guide.md`
 
 - Converting an idea fills the date and product from its text; `Smart Convert` replaces the two convert buttons (`POST /api/ideas/[id]/prefill`) with the text reader as fallback. The New Blog form now honours the day picked on the Calendar.
 

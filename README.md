@@ -52,7 +52,7 @@ Social posts must include at least one valid public live link before they can mo
 - `Blogs`: blog workflow list and details
 - `Social Posts`: list/board/calendar and full social editor
   - list bulk delete runs selected requests concurrently and returns one aggregated deleted/skipped/failed summary
-- `Ideas`: intake and conversion to blogs/social posts
+- `Ideas`: intake and conversion to blogs/social posts through `Smart Convert`, which fills the new form with what the idea states (AI reads loosely worded dates; without AI it uses the idea's own text) and saves nothing until the user creates
 - `Calendar`: schedule planning and conflict visibility
   - three view modes via the mode toggle: `Month` (tile grid), `Week` (expanded tiles), and `Stream` (spreadsheet-style infinite weeks with one row per site per week; keyboard shortcut `S`)
   - top controls follow one hierarchy: sticky grouped `Prev/Today/Next` + month picker popover + `Month/Week/Stream`, then a compact secondary strip

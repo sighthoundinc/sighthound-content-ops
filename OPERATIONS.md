@@ -129,6 +129,7 @@ Result 2026-12-07 on production (`5f832c6`, admin account): steps 1, 2, 4 and 5 
 ### Ask AI guidance endpoint (`POST /api/ai/assistant`)
 - Request contract includes optional `prompt` (max 500 chars), optional `userTimezone` (IANA string) and optional `history` (max 4 earlier turns).
 - If answers show “The AI model isn’t available right now (the AI billing balance is depleted …)”, top up the Gemini project in Google AI Studio; no deploy is needed.
+- `Smart Convert` on Ideas (`POST /api/ideas/[id]/prefill`) uses the same Gemini key, models, credits and per-user rate limit. When Gemini fails it still returns 200 with the values the idea states, and the form shows the reason. Its rows in `ai_assistant_events` have intent `idea_prefill`; failures log with the prefix `[Idea prefill]`.
 - Endpoint remains read-only and advisory: no workflow transitions, no record mutations.
 - Response contract includes `questionIntent`, `answer`, `responseSource`, optional `aiModel`, plus blocker/next-step/quality payloads.
 - Deterministic blocker detection and stage-gate logic remain authoritative even when Gemini is used for prompt interpretation.
